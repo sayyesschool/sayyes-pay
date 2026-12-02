@@ -299,7 +299,8 @@ export async function GET(request, rawBody = '') {
         const startedMs = new Date(booking.rescheduledAt || booking.createdAt || 0).getTime();
         const settled = now.getTime() - startedMs >= 60 * 60 * 1000;
 
-        if (dateStr === mskTomorrow && mskHourNow >= 20 && mskHourNow < 22) contactEvening.push(booking);
+        // 02.12.2026 (Дима): вечерний список в 18:00 МСК вместо 20:00 - менеджеры успевают написать до утренних уроков.
+        if (dateStr === mskTomorrow && mskHourNow >= 18 && mskHourNow < 20) contactEvening.push(booking);
         else if (dateStr === mskToday && mskHourNow >= 10 && mskHourNow < 12 && hoursUntil >= 3 && settled) contactMorning.push(booking);
         else if (hoursUntil <= 4 && hoursUntil >= 2.5 && mskHourNow >= 9 && mskHourNow < 21 && settled) contactPing.push(booking);
       }
