@@ -10,6 +10,7 @@ import { isClientNight, clientDayHoursBetween, clientHour, clientDayKey, clientT
 import { processOffer, offerReminderDue } from '@/lib/offerChain';
 import { syncInbox } from '@/lib/mailbox';
 import { remindReturns } from '@/lib/training';
+import { botTouch, logTouch } from '@/lib/touch';
 import { verifyQstash } from '@/lib/qstashAuth';
 import { getThread } from '@/lib/thread';
 import { isContactCandidate, postContactList, refreshContactLists } from '@/lib/contactList';
@@ -231,13 +232,25 @@ export async function GET(request, rawBody = '') {
       if (booking.chatId && !booking.reminded24h && !clientNight && hoursUntil > 1.5 && hoursUntil < 25) {
         // За сутки просим явного «буду»: без него мы не знаем, кто придёт,
         // а человек не делает ни одного действия между заявкой и уроком.
-        await sendMessage(
-          booking.chatId,
-          formatReminder(booking, 24) +
-            (booking.confirmed ? '' : '\n\nНажмите «Буду на уроке» — так мы поймём, что время в силе, и не отдадим его другому.'),
-          bookingActionsKeyboard(booking.id, booking)
-        );
-        await updateBooking(booking.id, { reminded24h: true });
+        const text24 = formatReminder(booking, 24) +
+          (booking.confirmed ? '' : '\n\nНажмите «Буду на уроке» — так мы поймём, что время в силе, и не отдадим его другому.');
+        const bot24 = await botTouch(booking, text24, bookingActionsKeyboard(booking.id, booking));
+        let mail24 = null;
+
+        // Telegram не принял (бот заблокирован, чат удалён) - то же письмом (02.12.2026).
+        if (!bot24.ok && booking.email && !booking.mailed24h) {
+          const m = await sendConfirmRequestEmail(booking);
+
+          mail24 = Boolean(m && m.ok);
+        }
+
+        await updateBooking(booking.id, {
+          reminded24h: true,
+          ...(mail24 ? { mailed24h: true } : {}),
+          ...(bot24.ok ? {} : { botFailedAt: new Date().toISOString(), botError: bot24.error })
+        });
+        if (mail24) booking.mailed24h = true;
+        await logTouch(booking.id, 'Напоминание за сутки', bot24, mail24, text24);
         sent24h++;
       }
 
@@ -264,9 +277,22 @@ export async function GET(request, rawBody = '') {
               [{ text: '✅ Буду на уроке', callback_data: 'confirm:' + booking.id }],
               [{ text: 'Перенести запись', callback_data: 'reschedule:' + booking.id }, { text: 'Отменить запись', callback_data: 'cancel:' + booking.id }]
             ] };
-          const res = await sendMessage(booking.chatId, text, kb);
+          const botM = await botTouch(booking, text, kb);
+          let mailM = null;
 
-          delivered = Boolean(res && res.ok);
+          delivered = botM.ok;
+          if (!botM.ok && booking.email) {
+            try {
+              const mail = await sendMorningReminderEmail(booking);
+
+              mailM = Boolean(mail && mail.ok);
+              delivered = mailM;
+            } catch (e) {
+              console.error('Morning email fallback error:', booking.id, e);
+              mailM = false;
+            }
+          }
+          await logTouch(booking.id, 'Утреннее напоминание', botM, mailM, text);
         } else {
           try {
             const mail = await sendMorningReminderEmail(booking);
@@ -316,6 +342,7 @@ export async function GET(request, rawBody = '') {
 
         if (mail && mail.ok) {
           await updateBooking(booking.id, { mailed24h: true });
+          await logTouch(booking.id, 'Письмо «подтвердите урок» за сутки', null, true, '');
           mailed++;
         }
       }
@@ -343,27 +370,48 @@ export async function GET(request, rawBody = '') {
       // Напоминание без памятки — это те же строки минус единственное, ради чего стоит писать.
       if (booking.chatId && !booking.reminded1h && hoursUntil > 0 && hoursUntil < 2) {
         const handoutInstead = !booking.handoutSent;
+        const text1 = handoutInstead ? formatHandout(booking) : formatReminder(booking, 1);
+        const bot1 = await botTouch(booking, text1, bookingActionsKeyboard(booking.id, booking));
+        let mail1 = null;
 
-        await sendMessage(
-          booking.chatId,
-          handoutInstead ? formatHandout(booking) : formatReminder(booking, 1),
-          bookingActionsKeyboard(booking.id, booking)
-        );
-        await updateBooking(booking.id, handoutInstead
-          ? { reminded1h: true, handoutSent: true }
-          : { reminded1h: true });
+        // Ссылка на Zoom должна дойти хоть как-то: Telegram отказал - письмом (02.12.2026).
+        if (!bot1.ok && booking.email && !booking.mailed1h) {
+          try {
+            const m = handoutInstead ? await sendHandoutEmail(booking) : await sendLessonReminderEmail(booking, 1);
+
+            mail1 = Boolean(m && m.ok);
+          } catch (e) {
+            console.error('1h email fallback error:', booking.id, e);
+            mail1 = false;
+          }
+        }
+
+        await updateBooking(booking.id, {
+          reminded1h: true,
+          ...(handoutInstead ? { handoutSent: true } : {}),
+          ...(mail1 ? { mailed1h: true } : {}),
+          ...(bot1.ok ? {} : { botFailedAt: new Date().toISOString(), botError: bot1.error })
+        });
+        if (mail1) booking.mailed1h = true;
+        await logTouch(booking.id, handoutInstead ? 'Памятка с Zoom за час' : 'Напоминание за час с Zoom', bot1, mail1, text1);
         sent1h++;
       }
 
       if (!booking.chatId && booking.email && !booking.mailed1h && hoursUntil > 0 && hoursUntil < 2) {
         const handoutInstead = !booking.handoutSent;
 
-        if (handoutInstead) await sendHandoutEmail(booking);
-        else await sendLessonReminderEmail(booking, 1);
+        let m1 = null;
+
+        try {
+          m1 = handoutInstead ? await sendHandoutEmail(booking) : await sendLessonReminderEmail(booking, 1);
+        } catch (e) {
+          console.error('1h email error:', booking.id, e);
+        }
 
         await updateBooking(booking.id, handoutInstead
           ? { mailed1h: true, handoutSent: true }
           : { mailed1h: true });
+        await logTouch(booking.id, handoutInstead ? 'Памятка с Zoom за час (почта)' : 'Напоминание за час с Zoom (почта)', null, Boolean(m1 && m1.ok), '');
         mailed++;
       }
 
@@ -382,20 +430,27 @@ export async function GET(request, rawBody = '') {
         if (dueAt && now >= dueAt) {
           let delivered = false;
 
+          let botH = null;
+          let mailH = null;
+
           if (booking.chatId) {
-            await sendMessage(booking.chatId, formatHandout(booking), bookingActionsKeyboard(booking.id, booking));
-            delivered = true;
+            botH = await botTouch(booking, formatHandout(booking), bookingActionsKeyboard(booking.id, booking));
+            if (botH.ok) delivered = true;
           }
 
           if (booking.email) {
             try {
               const mail = await sendHandoutEmail(booking);
 
-              if (mail && mail.ok) delivered = true;
+              mailH = Boolean(mail && mail.ok);
+              if (mailH) delivered = true;
             } catch (e) {
               console.error('Handout email error:', e);
+              mailH = false;
             }
           }
+
+          await logTouch(booking.id, 'Памятка с Zoom', botH, mailH, '');
 
           // Хотя бы один канал сработал — касание состоялось. Если не сработал
           // ни один, флаг не ставим: крон попробует снова в следующий час.

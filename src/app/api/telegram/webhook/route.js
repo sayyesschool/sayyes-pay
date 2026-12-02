@@ -5,6 +5,7 @@ import { getProducts, stripe } from '@/services/stripe';
 import { getIntroProducts, getIntroProduct, introActive, introExpiry, nextIntroExpiry, introSendPatch, introUsedByPerson, introDeadlineFor } from '@/services/intro';
 import { isSlotClosed } from '@/lib/capacity';
 import { addMessage } from '@/lib/thread';
+import { botTouch, logTouch } from '@/lib/touch';
 import { reviveTelegram, reviveKeyboard, reviveDueAt } from '@/lib/revive';
 import { clientTimeLine, clientDateLine, clientWhen, localTimeString, localSlot, slotKeyToDate } from '@/lib/time';
 import { sendSchedule, sendTrialAttended, sendTrialConfirmed, sendPurchase } from '@/lib/meta';
@@ -2409,18 +2410,29 @@ async function handleMgrLate(chatId, bookingId, callbackQueryId, from) {
   }
 
   let channel = '';
+  let bot = null;
+  let mailOk = null;
 
+  // 02.12.2026: раньше «отправлено» писалось без проверки ответа Telegram (Малика e5amnclz).
   if (booking.chatId) {
-    await sendMessage(booking.chatId, formatLateNudge(booking), lateNudgeKeyboard(booking.id));
-    channel = 'Telegram';
-  } else if (booking.email) {
-    const mail = await sendLateNudgeEmail(booking);
-
-    if (mail && mail.ok) channel = 'почта';
+    bot = await botTouch(booking, formatLateNudge(booking), lateNudgeKeyboard(booking.id));
+    if (bot.ok) channel = 'Telegram';
   }
 
+  if (!channel && booking.email) {
+    const mail = await sendLateNudgeEmail(booking);
+
+    mailOk = Boolean(mail && mail.ok);
+    if (mailOk) channel = bot ? 'почта, Telegram не доставил: ' + bot.error : 'почта';
+  }
+
+  await logTouch(booking.id, '«Не вышел, напомнить» от ' + (from && from.username ? '@' + from.username : 'ведущего'), bot, mailOk, bot && bot.ok ? formatLateNudge(booking) : '');
+
   if (!channel) {
-    await answerCallback(callbackQueryId, 'Не удалось отправить: нет ни чата с ботом, ни рабочей почты');
+    const why = bot && !bot.ok ? 'Telegram не доставил (' + bot.error + ')' + (booking.email ? ', письмо тоже не ушло' : ', почты нет') : 'нет ни чата с ботом, ни рабочей почты';
+
+    await answerCallback(callbackQueryId, 'Не доставлено: ' + why.slice(0, 150));
+    await sendMessage(chatId, '⚠️ Напоминание ' + String(booking.name || 'ученику').trim().split(' ')[0] + ' НЕ доставлено: ' + why + '. Напишите ученику сами.');
     return;
   }
 
