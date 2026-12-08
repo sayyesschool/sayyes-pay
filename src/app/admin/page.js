@@ -688,10 +688,12 @@ export default async function AdminPage({ searchParams }) {
           </>
         )}
 
-        <p className="muted">
-          Период: {data.range.from} — {data.range.to} ({data.range.days} дн.). Границы суток — в поясе
-          расписания (UTC+3), как в боте. Архивные и тестовые заявки в расчёт не идут.
-        </p>
+        {tab !== 'tests' && (
+          <p className="muted">
+            Период: {data.range.from} — {data.range.to} ({data.range.days} дн.). Границы суток — в поясе
+            расписания (UTC+3), как в боте. Архивные и тестовые заявки в расчёт не идут.
+          </p>
+        )}
     </Shell>
   );
 }
