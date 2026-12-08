@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCronBookings, updateBooking, getManagerChatId, removeBookedSlot, kvGet, kvSet, acquireCronLock, releaseCronLock } from '@/lib/redis';
-import { sendMessage, formatReminder, formatHandout, bookingActionsKeyboard, formatAttendanceAsk, attendanceKeyboard, formatManagerCard, managerActionsKeyboard, hostListLabel, hostCallback } from '@/lib/telegram';
+import { sendMessage, formatReminder, isZeroLevel, formatHandout, bookingActionsKeyboard, formatAttendanceAsk, attendanceKeyboard, formatManagerCard, managerActionsKeyboard, hostListLabel, hostCallback } from '@/lib/telegram';
 import { notifyManagers, notifyHost, hostChatId, notifyUsers } from '@/lib/managers';
 import { hostUsernames, superUsernames } from '@/lib/access';
 import { buildReview } from '@/lib/threadReview';
@@ -232,7 +232,7 @@ export async function GET(request, rawBody = '') {
       if (booking.chatId && !booking.reminded24h && !clientNight && hoursUntil > 1.5 && hoursUntil < 25) {
         // За сутки просим явного «буду»: без него мы не знаем, кто придёт,
         // а человек не делает ни одного действия между заявкой и уроком.
-        const text24 = formatReminder(booking, 24) +
+        const text24 = formatReminder(booking, 24, { zeroLevel: isZeroLevel(booking) }) +
           (booking.confirmed ? '' : '\n\nНажмите «Буду на уроке» — так мы поймём, что время в силе, и не отдадим его другому.');
         const bot24 = await botTouch(booking, text24, bookingActionsKeyboard(booking.id, booking));
         let mail24 = null;
