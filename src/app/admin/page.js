@@ -13,6 +13,8 @@ import { buildGooglePerformance } from '@/lib/googlePerformance';
 import { GooglePerformanceTab } from '@/lib/googlePerformanceView';
 import { buildCohorts } from '@/lib/cohorts';
 import { CohortsTab } from '@/lib/cohortsView';
+import { buildTests } from '@/lib/abTests';
+import { TestsTab } from '@/lib/testsView';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +43,8 @@ const TABS = [
   { key: 'funnel', label: 'Воронка', owner: false },
   { key: 'work', label: 'Заявки и уроки', owner: false },
   { key: 'money', label: 'Финансы', owner: true },
-  { key: 'cohorts', label: 'Когорты', owner: true }
+  { key: 'cohorts', label: 'Когорты', owner: true },
+  { key: 'tests', label: 'Тесты', owner: true }
 ];
 
 function money(cents) {
@@ -99,6 +102,8 @@ export default async function AdminPage({ searchParams }) {
   const gPerf = tab === 'google' ? await buildGooglePerformance({ from, to }) : null;
   const cohortStep = ['day', 'week', 'month'].includes(params?.step) ? params.step : 'week';
   const cohortSource = ['all', 'meta', 'telegram', 'google', 'organic'].includes(params?.csrc) ? params.csrc : 'all';
+  const testsSource = params?.tsrc === 'all' ? 'all' : 'meta';
+  const tests = tab === 'tests' ? await buildTests({ source: testsSource }) : null;
   const cohorts = tab === 'cohorts' ? await buildCohorts({ from, to, step: cohortStep, source: cohortSource }) : null;
   const cohortLink = change => '/admin?tab=cohorts&from=' + from + '&to=' + to
     + '&step=' + (change.step || cohortStep) + '&csrc=' + (change.csrc || cohortSource);
@@ -169,8 +174,9 @@ export default async function AdminPage({ searchParams }) {
   const prevMonth = monthEdges(1);
 
   return (
-    <Shell session={session} active="admin" activeTab={tab} title="Аналитика">
-        <form className="dates" method="get">
+    <Shell session={session} active="admin" activeTab={tab} title={tab === 'tests' ? 'Тесты' : 'Аналитика'}>
+        {tab === 'tests' && tests && <TestsTab data={tests} linkFor={src => '/admin?tab=tests&tsrc=' + src} />}
+        {tab !== 'tests' && <form className="dates" method="get">
           <input type="hidden" name="tab" value={tab} />
           {tab === 'cohorts' && <input type="hidden" name="step" value={cohortStep} />}
           {tab === 'cohorts' && <input type="hidden" name="csrc" value={cohortSource} />}
@@ -194,7 +200,7 @@ export default async function AdminPage({ searchParams }) {
             <a href={link(tab, thisMonth.from, thisMonth.to, source)}>этот месяц</a>
             <a href={link(tab, prevMonth.from, prevMonth.to, source)}>прошлый</a>
           </span>
-        </form>
+        </form>}
 
         {tab === 'meta' && (
           <>

@@ -143,7 +143,8 @@ export const ANALYTICS_TABS = [
   { key: 'funnel', label: 'Воронка', owner: false },
   { key: 'work', label: 'Заявки и уроки', owner: false },
   { key: 'money', label: 'Финансы', owner: true },
-  { key: 'cohorts', label: 'Когорты', owner: true }
+  { key: 'cohorts', label: 'Когорты', owner: true },
+  { key: 'tests', label: 'Тесты', owner: true }
 ];
 
 export function Shell({ session, active, activeTab, title, children }) {
