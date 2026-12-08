@@ -1465,6 +1465,7 @@ function s13Back() {
 }
 
 function go(id) {
+  const prevScreen = (document.querySelector('.screen.active') || {}).id;
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   // Контакты имеют смысл только с выбранным временем (порядок с 28.09.2026).
   if (id == 12 && !selectedSlot) id = 13;
@@ -1477,7 +1478,8 @@ function go(id) {
   if (id == 12) trackG27('contacts');
   if (id == 14) trackG27('booked');
   if (id == 12 || id == 13) renderPlan();
-  if (id == 13) { setS13Phase('info'); loadSlots(); }
+  // G27 B: «Назад» с контактов возвращает к сетке, а не к экрану «урок собран» (08.12.2026).
+  if (id == 13) { setS13Phase(prevScreen === 's12' && G27_ARM === 'b' ? 'time' : 'info'); loadSlots(); }
   if (id == 12) renderChosenSlot();
   if (id == '7a') updateProgressChart();
 }
