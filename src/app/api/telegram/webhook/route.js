@@ -353,6 +353,21 @@ async function handleConfirmCancel(chatId, bookingId, callbackQueryId, messageId
     return;
   }
 
+  // Повторное «Да, отменить» (08.12.2026, Нора av0hpzxn: менеджерам пришло 3 уведомления).
+  // Ученик жал «Да» в нескольких вопросах «Вы уверены?» или Telegram повторил нажатие.
+  // Повтор ничего не делает: иначе он снова освобождал слот (который мог уже занять
+  // другой ученик) и снова слал уведомление.
+  if (booking.status === 'cancelled') {
+    await answerCallback(callbackQueryId, 'Запись уже отменена');
+    try {
+      await editMessage(chatId, messageId,
+        'Ваша запись уже отменена.\n\nЕсли захотите записаться снова:\nhttps://www.sayyestoenglish.com/learn_easy');
+    } catch (e) {
+      console.error('Cancel repeat edit error:', e);
+    }
+    return;
+  }
+
   // Free the slot
   if (booking.slot && booking.slot !== 'no_time') {
     await removeBookedSlot(booking.slot);
@@ -374,6 +389,12 @@ async function handleConfirmCancel(chatId, bookingId, callbackQueryId, messageId
     'Ваша запись отменена.\n\n' +
     'Если захотите записаться снова:\nhttps://www.sayyestoenglish.com/learn_easy'
   );
+
+  // Отмена учеником видна в переписке карточки (08.12.2026).
+  await addMessage(bookingId, {
+    from: 'system', by: 'бот',
+    text: '❌ Ученик отменил запись в боте' + (booking.slotDate ? ' (урок ' + booking.slotDate + ' ' + (booking.slotMsk || '') + ' МСК)' : '')
+  });
 
   // Notify manager
   await notifyManagers(formatBookingForManager(booking, 'cancel'));
