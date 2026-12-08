@@ -173,11 +173,19 @@ export async function buildAnalytics({ from, to, source = 'all' } = {}) {
       visitsAll: all,
       organic: Math.max(0, all - ads),
       quiz: pick(row, 'q_level'),
+      // Второй экран воронки (страна): дошли до него - прошли первый экран (08.12.2026).
+      passedFirst: pick(row, 'country'),
       contacts: pick(row, 'contacts'),
       slots: pick(row, 'time_slots'),
       bookings: 0,
       confirmed: 0,
-      cancelled: 0
+      cancelled: 0,
+      // Заявки из Меты этого дня и их судьба - для сквозной конверсии от клика (08.12.2026).
+      metaBookings: 0,
+      metaConfirmed: 0,
+      metaAttended: 0,
+      metaPaid: 0,
+      metaLessonsAhead: 0
     };
   });
   const byDate = Object.fromEntries(daily.map(row => [row.date, row]));
@@ -191,6 +199,17 @@ export async function buildAnalytics({ from, to, source = 'all' } = {}) {
     row.bookings++;
     if (booking.confirmed) row.confirmed++;
     if (booking.status === 'cancelled') row.cancelled++;
+
+    if (leadSourceOf(booking) === 'meta') {
+      row.metaBookings++;
+      if (booking.confirmed || booking.confirmedAt || booking.attended === true) row.metaConfirmed++;
+      if (booking.attended === true) row.metaAttended++;
+      if (booking.paid || booking.introPaid) row.metaPaid++;
+
+      const start = slotStartMs(booking);
+
+      if (booking.status !== 'cancelled' && start && start > Date.now()) row.metaLessonsAhead++;
+    }
   }
 
   // --- Уроки по дате урока ---

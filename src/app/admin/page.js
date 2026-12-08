@@ -384,22 +384,42 @@ export default async function AdminPage({ searchParams }) {
               <div className="scroll">
                 <table>
                   <thead>
-                    <tr><th>Дата</th><th>Открыли</th><th>Квиз</th><th>Контакты</th><th>Время</th><th>Заявки</th></tr>
+                    <tr>
+                      <th>Дата</th><th>Клики</th><th>Открыли 1-й экран</th><th>Прошли 1-й экран</th><th>Время</th><th>Контакты</th>
+                      <th>Записались</th><th>Подтвердили в боте</th><th>Пришли на урок</th><th>Оплатили</th>
+                    </tr>
                   </thead>
                   <tbody>
-                    {data.daily.filter(row => row.visits || row.bookings).reverse().map(row => (
-                      <tr key={row.date}>
-                        <td>{short(row.date)}</td>
-                        <td>{row.visits}</td>
-                        <td>{row.quiz}</td>
-                        <td>{row.contacts}</td>
-                        <td>{row.slots}</td>
-                        <td><b>{row.bookings}</b></td>
-                      </tr>
-                    ))}
+                    {data.daily.filter(row => row.visits || row.metaBookings).reverse().map(row => {
+                      // Сквозная конверсия от клика по ссылке в рекламе (08.12.2026, решение Димы).
+                      const day = ads && ads.ok && ads.byDay ? ads.byDay[row.date] : null;
+                      const clicks = day ? Number(day.linkClicks || 0) : 0;
+                      const cp = v => (clicks ? (Math.round((v / clicks) * 1000) / 10).toLocaleString('ru-RU') + '%' : '—');
+                      const ahead = row.metaLessonsAhead > 0;
+
+                      return (
+                        <tr key={row.date}>
+                          <td>{short(row.date)}</td>
+                          <td>{day ? clicks : '—'}</td>
+                          <td>{cp(row.visits)}</td>
+                          <td>{cp(row.passedFirst)}</td>
+                          <td>{cp(row.slots)}</td>
+                          <td>{cp(row.contacts)}</td>
+                          <td><b>{cp(row.metaBookings)}</b></td>
+                          <td>{cp(row.metaConfirmed)}{ahead ? '…' : ''}</td>
+                          <td>{cp(row.metaAttended)}{ahead ? '…' : ''}</td>
+                          <td>{cp(row.metaPaid)}{ahead ? '…' : ''}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
+              <p className="muted">
+                Все проценты - от кликов по ссылке в рекламе Meta за этот день (не «все клики»: в них Meta считает лайки и тапы по профилю).
+                Экраны - только заходы из Меты. Записались, подтвердили, пришли, оплатили - судьба заявок из Меты, созданных в этот день.
+                «…» - у части заявок дня урок ещё впереди, цифра будет расти. Без доступа к кабинету Meta проценты не считаются.
+              </p>
             </div>
 
             {Object.entries(data.segments).map(([field, rows]) => rows.length > 0 && (
