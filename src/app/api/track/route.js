@@ -34,13 +34,23 @@ export async function POST(request) {
     //
     // Повторный заход не пропадает: он пишется как landing_repeat, и видно,
     // сколько раз люди возвращались.
-    if (name === '1' && vid) {
+    //
+    // 08.12.2026: эта проверка не работала с 21.09 - воронка шлёт имя шага ('landing'),
+    // а здесь сравнивалось с '1'. Открытий из Меты выходило в 1,4-1,8 раза больше кликов.
+    // Теперь каждый шаг считается один раз на человека в сутки (по fbclid или метке
+    // из localStorage): в аналитике - уникальные люди, а не загрузки страницы.
+    // Повтор первого экрана пишется как landing_repeat, повторы остальных шагов не считаем.
+    if (vid && name !== 'landing_repeat') {
       const visitor = String(vid).replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 64);
 
       if (visitor) {
-        const first = await kvSeenFirstTime('track:vis:' + day, visitor, 60 * 60 * 48);
+        const stepKey = name === '1' ? 'landing' : name;
+        const first = await kvSeenFirstTime('track:u:' + day + ':' + stepKey, visitor, 60 * 60 * 48);
 
-        if (!first) name = '1r';
+        if (!first) {
+          if (stepKey !== 'landing') return NextResponse.json({ ok: true, repeat: true });
+          name = 'landing_repeat';
+        }
       }
     }
     const key = 'track:' + day;

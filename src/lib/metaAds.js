@@ -84,7 +84,7 @@ async function ask(path, params, tok) {
 export async function getAdsInsights({ from, to } = {}) {
   try {
     const timeRange = JSON.stringify({ since: from, until: to });
-    const fields = 'spend,clicks,impressions,reach,ctr,cpc,cpm,actions';
+    const fields = 'spend,clicks,impressions,reach,ctr,cpc,cpm,actions,unique_inline_link_clicks';
     const res = await eachAccount((id, tok) => Promise.all([
       ask('/act_' + id + '/insights', {
         fields,
@@ -118,7 +118,11 @@ export async function getAdsInsights({ from, to } = {}) {
       const dayLinkClicks = linkClicksFrom(row.actions);
 
       // Один и тот же день может прийти из двух кабинетов: складываем.
-      const d = perDay[row.date_start] || (perDay[row.date_start] = { spend: 0, clicks: 0, linkClicks: 0, impressions: 0, leads: 0 });
+      const d = perDay[row.date_start] || (perDay[row.date_start] = { spend: 0, clicks: 0, linkClicks: 0, uniqueLinkClicks: 0, impressions: 0, leads: 0 });
+
+      // Уникальные люди, кликнувшие по ссылке (08.12.2026): база сквозной воронки по дням.
+      // В архивных строках поля нет - тогда берём обычные клики по ссылке.
+      d.uniqueLinkClicks += row.unique_inline_link_clicks !== undefined ? Number(row.unique_inline_link_clicks || 0) : dayLinkClicks;
 
       d.spend = Math.round((d.spend + Number(row.spend || 0)) * 100) / 100;
       d.clicks += Number(row.clicks || 0);

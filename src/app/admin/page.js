@@ -385,7 +385,7 @@ export default async function AdminPage({ searchParams }) {
                 <table>
                   <thead>
                     <tr>
-                      <th>Дата</th><th>Клики</th><th>Открыли 1-й экран</th><th>Прошли 1-й экран</th><th>Время</th><th>Контакты</th>
+                      <th>Дата</th><th>Люди, кликнули</th><th>Открыли 1-й экран</th><th>Прошли 1-й экран</th><th>Время</th><th>Контакты</th>
                       <th>Записались</th><th>Подтвердили в боте</th><th>Пришли на урок</th><th>Оплатили</th>
                     </tr>
                   </thead>
@@ -393,7 +393,7 @@ export default async function AdminPage({ searchParams }) {
                     {data.daily.filter(row => row.visits || row.metaBookings).reverse().map(row => {
                       // Сквозная конверсия от клика по ссылке в рекламе (08.12.2026, решение Димы).
                       const day = ads && ads.ok && ads.byDay ? ads.byDay[row.date] : null;
-                      const clicks = day ? Number(day.linkClicks || 0) : 0;
+                      const clicks = day ? Number(day.uniqueLinkClicks || day.linkClicks || 0) : 0;
                       const cp = v => (clicks ? (Math.round((v / clicks) * 1000) / 10).toLocaleString('ru-RU') + '%' : '—');
                       const ahead = row.metaLessonsAhead > 0;
 
@@ -416,7 +416,9 @@ export default async function AdminPage({ searchParams }) {
                 </table>
               </div>
               <p className="muted">
-                Все проценты - от кликов по ссылке в рекламе Meta за этот день (не «все клики»: в них Meta считает лайки и тапы по профилю).
+                Все проценты - от уникальных людей, кликнувших по ссылке в рекламе Meta за этот день (Meta: unique link clicks).
+                Экраны с 08.12.2026 считаются один раз на человека в сутки; до этого первый экран считал загрузки страницы,
+                поэтому «открыли» в старых днях больше 100%.
                 Экраны - только заходы из Меты. Записались, подтвердили, пришли, оплатили - судьба заявок из Меты, созданных в этот день.
                 «…» - у части заявок дня урок ещё впереди, цифра будет расти. Без доступа к кабинету Meta проценты не считаются.
               </p>
