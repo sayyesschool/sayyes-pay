@@ -1422,11 +1422,17 @@ function renderPlan() {
 // G27 (08.12.2026): A/B на вебе 50/50 по VISIT_ID. Ветка B - экран времени двумя экранами,
 // как в Mini App. Mini App и перенос в тест не входят. Ветка пишется в заявку (attribution.g27),
 // а шаги s13 / контакты / запись дублируются счётчиками g27a_* и g27b_*.
+// Ветка закрепляется в браузере (sy_g27): кто уже видел вариант, видит его и при новом
+// клике по рекламе (новый fbclid). При переходе из Instagram в Safari fbclid тот же,
+// хэш даёт ту же ветку.
 const G27_ARM = (function () {
   if (TG_APP || isReschedule || !VISIT_ID) return '';
+  try { const saved = localStorage.getItem('sy_g27'); if (saved === 'a' || saved === 'b') return saved; } catch (e) {}
   let h = 0;
   for (let i = 0; i < VISIT_ID.length; i++) h = (h * 31 + VISIT_ID.charCodeAt(i)) >>> 0;
-  return h % 2 ? 'b' : 'a';
+  const arm = h % 2 ? 'b' : 'a';
+  try { localStorage.setItem('sy_g27', arm); } catch (e) {}
+  return arm;
 })();
 window.SY_G27 = G27_ARM;
 function trackG27(name) {
