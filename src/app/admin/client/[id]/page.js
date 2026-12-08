@@ -7,12 +7,13 @@ import { getBooking, getBookedSlots } from '@/lib/redis';
 import { isSlotClosed } from '@/lib/capacity';
 import { today, shiftDay, slotStartMs } from '@/lib/analytics';
 import { getThread } from '@/lib/thread';
-import { listPacks, payLink, canDeleteTg } from '@/lib/adminActions';
+import { listPacks, payLink, canDeleteTg, closedByText } from '@/lib/adminActions';
 import { introActive, introExpiry } from '@/services/intro';
 import { sourceLine } from '@/lib/leadSource';
 import { getProfiles } from '@/lib/access';
 import { mskText } from '@/lib/offerChain';
 import { trainingLine, REFUSE_REASONS } from '@/lib/training';
+import { getBlocked } from '@/lib/schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +62,11 @@ export default async function ClientPage({ params, searchParams }) {
   const back = '/admin/client/' + id;
   const packs = await listPacks(booking);
   const booked = await getBookedSlots();
+  // Снятая запись, чьё время потом закрыли в расписании: «Вернуть запись» не пройдёт,
+  // показываем, кто закрыл, и кнопку «Открыть слот и вернуть» тем, у кого право «Расписание».
+  const restorable = booking.releasedUnconfirmed || booking.status === 'cancelled';
+  const slotBlocked = restorable && booking.slot && booking.slot !== 'no_time' && (await getBlocked()).includes(booking.slot);
+  const slotClosedBy = slotBlocked ? await closedByText(booking.slot) : '';
   const thread = await getThread(id);
   const days = [];
 
@@ -254,7 +260,21 @@ export default async function ClientPage({ params, searchParams }) {
                 <button className="primary" type="submit">Вернуть запись</button>
               </form>
             )}
+            {slotBlocked && can(session, 'schedule') && (
+              <form method="post" action="/api/admin/action">
+                <input type="hidden" name="action" value="restore-open" />
+                <input type="hidden" name="id" value={booking.id} />
+                <input type="hidden" name="back" value={back} />
+                <button type="submit">Открыть слот и вернуть</button>
+              </form>
+            )}
           </div>
+          {slotBlocked && (
+            <p className="muted">
+              ⚠️ Время этой записи закрыто в расписании: {slotClosedBy}. Учеником оно не занято.
+              {can(session, 'schedule') ? ' Если ведущий есть, нажмите «Открыть слот и вернуть».' : ' Открыть слот может тот, у кого право «Расписание».'}
+            </p>
+          )}
           <p className="muted">
             Отметить можно только после начала урока. Повторное нажатие снимает отметку —
             вместе с ней закрывается и окно спецпредложения.

@@ -6,7 +6,7 @@ import { Shell } from '@/lib/adminShell';
 import { loadBookings, slotStartMs, dayKey, today } from '@/lib/analytics';
 import { getBookedSlots, kvGet } from '@/lib/redis';
 import { needsMailResend } from '@/lib/adminActions';
-import { getBlocked } from '@/lib/schedule';
+import { getBlocked, getScheduleLog } from '@/lib/schedule';
 
 // Та же сетка, что в карточке ученика: 10:00–20:00 через полчаса.
 const GRID = [];
@@ -53,6 +53,32 @@ async function mailTrouble() {
 const DOW = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
   'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+
+const DOW_FULL = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+// Строка журнала расписания: «08.12 19:00, 19:30 закрыт · @кто · 08.12, 15:10 МСК».
+function logLine(item, day) {
+  const when = new Date(item.at).toLocaleString('ru-RU', {
+    timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+  });
+  const who = '@' + String(item.by || '?').replace(/^@/, '');
+
+  if (item.action === 'hours') {
+    const rule = item.from && item.to && item.from !== item.to ? item.from + '-' + item.to : 'правило снято';
+
+    return 'Часы работы, ' + (DOW_FULL[Number(item.dow)] || '?') + ': ' + rule +
+      ' (закрыто ' + (item.slots || []).length + ', открыто ' + (item.openedSlots || []).length + ') · ' + who + ' · ' + when;
+  }
+
+  const slots = (item.slots || []).filter(key => !day || key.startsWith(day));
+  const dates = {};
+
+  for (const key of slots) (dates[key.slice(0, 10)] ||= []).push(key.slice(11));
+
+  const text = Object.keys(dates).map(d => d.slice(8) + '.' + d.slice(5, 7) + ' ' + dates[d].join(', ')).join('; ');
+
+  return text + (item.action === 'close' ? ' закрыт' : ' открыт') + ' · ' + who + ' · ' + when;
+}
 
 function matches(booking, query) {
   const q = query.trim().toLowerCase();
@@ -110,6 +136,7 @@ export default async function ManagePage({ searchParams }) {
   const all = await loadBookings();
   const booked = owner ? await getBookedSlots() : [];
   const blocked = owner ? await getBlocked() : [];
+  const scheduleLog = owner ? await getScheduleLog() : [];
   const active = all.filter(booking => booking.status !== 'cancelled');
   const now = Date.now();
 
@@ -376,6 +403,25 @@ export default async function ManagePage({ searchParams }) {
               Всё, что вне интервала, закроется на восемь недель вперёд; внутри —
               откроется, кроме занятых уроками. Чтобы снять правило, поставьте одинаковые время начала и конца.
             </p>
+
+            <div className="field" style={{ marginTop: 14 }}>
+              <label>Журнал расписания на {selected.slice(8)}.{selected.slice(5, 7)}: кто закрывал и открывал</label>
+            </div>
+            {(() => {
+              const dayLog = scheduleLog.filter(item => item.action !== 'hours' && (item.slots || []).some(key => key.startsWith(selected)));
+              const hoursLog = scheduleLog.filter(item => item.action === 'hours').slice(0, 5);
+
+              return (
+                <>
+                  {dayLog.length
+                    ? <ul className="muted">{dayLog.slice(0, 30).map((item, i) => <li key={i}>{logLine(item, selected)}</li>)}</ul>
+                    : <p className="muted">Изменений на этот день в журнале нет. Журнал ведётся с 08.12.2026.</p>}
+                  {hoursLog.length > 0 && (
+                    <ul className="muted">{hoursLog.map((item, i) => <li key={i}>{logLine(item)}</li>)}</ul>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </details>
       )}

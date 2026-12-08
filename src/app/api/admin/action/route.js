@@ -44,7 +44,7 @@ export async function POST(request) {
   const NEED = {
     'tg-spend-add': 'finance', 'tg-spend-del': 'finance',
     'attach-pi': 'finance', 'detach-pi': 'finance', 'unskip-pi': 'finance',
-    'week-hours': 'schedule', 'slot-close': 'schedule', 'slot-open': 'schedule',
+    'week-hours': 'schedule', 'slot-close': 'schedule', 'slot-open': 'schedule', 'restore-open': 'schedule',
     'access-add': 'super', 'access-save': 'super', 'access-del': 'super',
     'host-pick': 'host', 'offer-fix-send': 'super'
   };
@@ -84,6 +84,8 @@ export async function POST(request) {
     else if (action === 'noshow') result = await markAttendance(id, false, by);
     else if (action === 'cancel') result = await cancelBooking(id, by);
     else if (action === 'restore') result = await restoreBooking(id, by);
+    // Слот записи закрыт в расписании: открыть его и вернуть запись одной кнопкой.
+    else if (action === 'restore-open') result = await restoreBooking(id, by, { openSlot: true });
     // Разбор после аварии с почтой: письмо не дошло, человек об этом не знает.
     else if (action === 'resend-mail') result = await resendConfirmation(id, by);
     // Галочки в списке: шлём только отмеченным. Пусто — значит всем подходящим.
@@ -137,10 +139,10 @@ export async function POST(request) {
     else if (action === 'unskip-pi') result = await unskipPayment(String(form.get('pi') || ''));
     // Часы работы на день недели: задаётся раз, действует на все будущие такие дни.
     else if (action === 'week-hours') {
-      result = await setWeekHours(form.get('dow'), String(form.get('from') || ''), String(form.get('to') || ''));
+      result = await setWeekHours(form.get('dow'), String(form.get('from') || ''), String(form.get('to') || ''), 8, by);
     }
     else if (action === 'slot-close') result = await blockSlots(form.getAll('slot').map(String).filter(Boolean), by);
-    else if (action === 'slot-open') result = await openSlots(form.getAll('slot').map(String).filter(Boolean));
+    else if (action === 'slot-open') result = await openSlots(form.getAll('slot').map(String).filter(Boolean), by);
 
     // Изменения доступов видят все супер-админы: права раздаются молча только у плохих систем.
     if (result.ok && result.notice) {
