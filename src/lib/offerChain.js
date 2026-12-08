@@ -366,7 +366,12 @@ export async function launchOffer(bookingId, managerUsername, by) {
       result = 'сообщение 1 не ушло, крон попробует снова';
     }
   } else {
-    result = 'сообщение 1 уйдёт ' + mskText(plan.at[1]) + ' МСК (у клиента ночь)';
+    // 08.12.2026: «у клиента ночь» вводило в заблуждение (у Марии было 09:20). Пишем как есть.
+    const local = parts(now, tzOf(booking));
+
+    result = 'сообщение 1 со ссылкой уйдёт ' + mskText(plan.at[1]) + ' МСК (у ученика сейчас ' + hhmm(local)
+      + ', цепочка пишет с ' + WIN_FROM + ':00 до ' + WIN_TO + ':00 по его времени). Если пишете ученику раньше,'
+      + ' отправьте ссылку кнопкой «Отправить ссылку на оплату»: тогда сообщение 1 не продублируется';
   }
 
   const message = '🎁 Оффер запущен от имени ' + profile.name + ': ' + result + '. Конец оффера ' + mskText(deadline) + ' МСК.';
@@ -427,7 +432,10 @@ export async function saveOfferReason(bookingId, code) {
 export async function processOffer(booking, nowMs) {
   const offer = booking.offer;
 
-  if (!offer || offer.stopped || offer.paused || offer.done) return 0;
+  // Пауза (ученик ответил) останавливает напоминания 2-4, но не сообщение 1 со ссылкой
+  // (08.12.2026, Мария bcecvn6x: ответила Полине за 6 минут до сообщения 1, и ссылка не ушла).
+  if (!offer || offer.stopped || offer.done) return 0;
+  if (offer.paused && (offer.sent[1] || offer.sent['1_skip'])) return 0;
 
   if (booking.introPaid) {
     await updateBooking(booking.id, { offer: { ...offer, done: true, doneReason: 'paid' } });
@@ -440,6 +448,7 @@ export async function processOffer(booking, nowMs) {
 
   for (const step of [1, 2, 3, 4]) {
     if (offer.sent[step] || offer.sent[step + '_skip']) continue;
+    if (offer.paused && step > 1) break;
 
     const planned = offer.plan[step] ? new Date(offer.plan[step]).getTime() : null;
 
@@ -448,9 +457,13 @@ export async function processOffer(booking, nowMs) {
 
     // 1-3 после дедлайна не уходят; 4 не уходит, если менеджер сам прислал ссылку после запуска.
     const late = step < 4 && nowMs >= D;
-    const manual = step === 4 && booking.lastManualPayLinkAt && booking.lastManualPayLinkAt > offer.startedAt;
+    // Ссылку менеджер уже прислал вручную после запуска - сообщение 1 не дублируем (08.12.2026).
+    const manual = (step === 4 || step === 1) && booking.lastManualPayLinkAt && booking.lastManualPayLinkAt > offer.startedAt;
     // Крон опоздал за пределы окна клиента - для 2 и 3 сообщение уже не к месту.
     const outOfWindow = (step === 2 || step === 3) && nowMs - planned > 3 * H;
+
+    // Сообщение 1, которое ждало (пауза, опоздание крона), не шлём ночью: дождёмся окна ученика.
+    if (step === 1 && !late && !manual && nowMs - planned > H && !inWindow(nowMs, tzOf(booking))) break;
 
     if (late || manual || outOfWindow) {
       offer.sent[step + '_skip'] = late ? 'deadline' : manual ? 'manual_link' : 'cron_late';
