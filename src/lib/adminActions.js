@@ -11,7 +11,6 @@ import { sendIntroOfferEmail, sendBookingConfirmation, sendRescheduleOfferEmail,
 import { getProfiles } from '@/lib/access';
 import { getAllActiveBookings } from '@/lib/redis';
 import { addMessage, getThread, updateThreadItem, tgRef } from '@/lib/thread';
-import { getBlocked, openSlots, whoClosed } from '@/lib/schedule';
 
 // Действия менеджера из веба. Делают ровно то же, что кнопки бота, и теми же
 // полями заявки: иначе две половины системы начнут расходиться в цифрах.
@@ -209,20 +208,7 @@ export async function resendAllConfirmations(by, ids = null) {
 // Автоматика снимает неподтверждённые за 6 часов до урока, и иногда снимает зря.
 // В боте есть /restore, но он возвращает ВСЕ снятые за период разом — а вернуть
 // нужно обычно одного человека. Здесь возврат ровно одной записи, из её карточки.
-// Кто и когда закрыл слот, одной строкой для сообщения менеджеру.
-export async function closedByText(slotKey) {
-  const entry = await whoClosed(slotKey);
-
-  if (!entry) return 'кто закрыл, не записано (закрыли до 08.12.2026, когда появился журнал)';
-
-  const when = new Date(entry.at).toLocaleString('ru-RU', {
-    timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
-  });
-
-  return (entry.action === 'hours' ? 'часами работы, ' : '') + '@' + String(entry.by).replace(/^@/, '') + ', ' + when + ' МСК';
-}
-
-export async function restoreBooking(bookingId, by, { openSlot = false } = {}) {
+export async function restoreBooking(bookingId, by) {
   const booking = await getBooking(bookingId);
 
   if (!booking) return { ok: false, error: 'Запись не найдена' };
@@ -236,26 +222,11 @@ export async function restoreBooking(bookingId, by, { openSlot = false } = {}) {
 
   // Слот мог уйти другому ученику, пока запись была снята. Тогда возвращать
   // некуда: две записи на одно время — худшее, что можно сделать с расписанием.
-  // 08.12.2026: слот Яны был закрыт вручную, а кнопка писала «занято другим
-  // учеником», хотя на это время никого не было. Закрытый слот и чужая запись
-  // теперь различаются: закрытый можно открыть и вернуть одной кнопкой.
-  if (hasSlot && (await getBlocked()).includes(booking.slot)) {
-    if (!openSlot) {
-      return {
-        ok: false,
-        error: 'Это время не занято учеником, оно закрыто в расписании (' + (await closedByText(booking.slot)) +
-          '). Если ведущий есть, нажмите «Открыть слот и вернуть»; если нет, перенесите запись'
-      };
-    }
-
-    await openSlots([booking.slot], by);
-  }
-
   if (hasSlot) {
     const taken = await getBookedSlots();
 
     if (taken.includes(booking.slot)) {
-      return { ok: false, error: 'Это время уже занято другим учеником, перенесите запись на свободное' };
+      return { ok: false, error: 'Это время уже занято другим учеником — перенесите запись на свободное' };
     }
   }
 
@@ -302,7 +273,7 @@ export async function restoreBooking(bookingId, by, { openSlot = false } = {}) {
 
   return {
     ok: true,
-    message: 'Запись возвращена' + (openSlot ? ', закрытый слот открыт' : '') + (hasSlot ? ', слот снова занят' : '') +
+    message: 'Запись возвращена' + (hasSlot ? ', слот снова занят' : '') +
       (silent ? '. Ученику не писали — урок уже прошёл' : '')
   };
 }

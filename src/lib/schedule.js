@@ -42,17 +42,6 @@ async function logSchedule(entry) {
   }
 }
 
-// Кто последним закрыл слот: запись журнала или null, если закрыли до журнала.
-export async function whoClosed(slotKey) {
-  const log = await getScheduleLog();
-
-  return log.find(item => (item.action === 'close' || item.action === 'hours') && (item.slots || []).includes(slotKey)) || null;
-}
-
-export async function isBlocked(slotKey) {
-  return (await getBlocked()).includes(slotKey);
-}
-
 export async function blockSlots(slotKeys, by, { log = true } = {}) {
   const blocked = await getBlocked();
   const booked = await getBookedSlots();

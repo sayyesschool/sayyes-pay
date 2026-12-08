@@ -44,7 +44,7 @@ export async function POST(request) {
   const NEED = {
     'tg-spend-add': 'finance', 'tg-spend-del': 'finance',
     'attach-pi': 'finance', 'detach-pi': 'finance', 'unskip-pi': 'finance',
-    'week-hours': 'schedule', 'slot-close': 'schedule', 'slot-open': 'schedule', 'restore-open': 'schedule',
+    'week-hours': 'schedule', 'slot-close': 'schedule', 'slot-open': 'schedule',
     'access-add': 'super', 'access-save': 'super', 'access-del': 'super',
     'host-pick': 'host', 'offer-fix-send': 'super'
   };
@@ -84,8 +84,6 @@ export async function POST(request) {
     else if (action === 'noshow') result = await markAttendance(id, false, by);
     else if (action === 'cancel') result = await cancelBooking(id, by);
     else if (action === 'restore') result = await restoreBooking(id, by);
-    // Слот записи закрыт в расписании: открыть его и вернуть запись одной кнопкой.
-    else if (action === 'restore-open') result = await restoreBooking(id, by, { openSlot: true });
     // Разбор после аварии с почтой: письмо не дошло, человек об этом не знает.
     else if (action === 'resend-mail') result = await resendConfirmation(id, by);
     // Галочки в списке: шлём только отмеченным. Пусто — значит всем подходящим.
