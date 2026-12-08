@@ -233,7 +233,7 @@ export async function GET(request, rawBody = '') {
         // За сутки просим явного «буду»: без него мы не знаем, кто придёт,
         // а человек не делает ни одного действия между заявкой и уроком.
         const text24 = formatReminder(booking, 24, { zeroLevel: isZeroLevel(booking) }) +
-          (booking.confirmed ? '' : '\n\nНажмите «Буду на уроке» — так мы поймём, что время в силе, и не отдадим его другому.');
+          (booking.confirmed ? '' : '\n\nНажмите «Буду на уроке» - так мы поймём, что время в силе, и не отдадим его другому.');
         const bot24 = await botTouch(booking, text24, bookingActionsKeyboard(booking.id, booking));
         let mail24 = null;
 
@@ -596,7 +596,7 @@ export async function GET(request, rawBody = '') {
         if (booking.chatId) {
           await sendMessage(booking.chatId,
             'Мы освободили ваше время: подтверждения так и не было, а желающих на пробный урок больше, чем мест.\n\n' +
-            'Если планы в силе, выберите новое время — это минута:\n' + again);
+            'Если планы в силе, выберите новое время - это минута:\n' + again);
         } else if (booking.email) {
           try {
             await sendSlotReleasedEmail(booking, again);
