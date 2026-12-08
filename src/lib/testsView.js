@@ -176,45 +176,6 @@ function Pct({ x, n }) {
   return <>{x}{p !== null && <span className="p">{p}%</span>}</>;
 }
 
-function PrepostCard({ t }) {
-  const bf = t.before;
-  const af = t.after;
-  const progress = Math.min(100, Math.round(af.past / t.need * 100));
-
-  return (
-    <div className="card">
-      <div className="thead">
-        <div>
-          <h2>{t.title}</h2>
-          <div className="muted">{t.note} · уроки с {short(t.deployed)} против {t.beforeDays} дней до</div>
-        </div>
-        <span className={'tag ' + t.verdict.kind}>{t.verdict.kind === 'wait' ? 'идёт' : t.verdict.title}</span>
-      </div>
-
-      <Shots images={t.images} />
-
-      <div className="scroll">
-        <table className="ab" style={{ marginTop: 10 }}>
-          <thead><tr><th></th><th>До</th><th>После</th><th>±</th></tr></thead>
-          <tbody>
-            <tr className="main"><td>Пришли на урок</td><td>{bf.attended} из {bf.past}<span className="p">{pctOf(bf.attended, bf.past) ?? '-'}%</span></td><td>{af.attended} из {af.past}<span className="p">{pctOf(af.attended, af.past) ?? '-'}%</span></td><Delta a={bf.attended} na={bf.past} b={af.attended} nb={af.past} /></tr>
-            <tr><td>Подтвердили</td><td>{bf.confirmed} из {bf.booked}</td><td>{af.confirmed} из {af.booked}</td><Delta a={bf.confirmed} na={bf.booked} b={af.confirmed} nb={af.booked} /></tr>
-            <tr><td>Оплатили пакет</td><td>{bf.paid}</td><td>{af.paid}</td><td className="delta eq">{bf.paid + af.paid < 7 ? 'мало' : ''}</td></tr>
-            <tr><td>Впереди уроков</td><td></td><td>{af.ahead}</td><td></td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div className="prog">
-        <div className="line"><span>Набрано: {af.past} уроков из {t.need}</span><span className="muted">{progress}%</span></div>
-        <div className="bar"><i style={{ width: progress + '%' }} /></div>
-      </div>
-      <div className={'verdict ' + t.verdict.kind}><b>{t.verdict.title}</b>{t.verdict.kind === 'wait' && af.past < t.need ? 'Решение на ' + t.need + ' уроках.' : ''}</div>
-      <div className="rules">Правило: {t.rule}</div>
-    </div>
-  );
-}
-
 export function TestsTab({ data, linkFor }) {
   const at = new Date(new Date(data.at).getTime() + 3 * 3600 * 1000).toISOString();
 
@@ -230,7 +191,7 @@ export function TestsTab({ data, linkFor }) {
         <span className="muted" style={{ marginLeft: 8 }}>Обновлено {at.slice(8, 10)}.{at.slice(5, 7)}, {at.slice(11, 16)} МСК</span>
       </div>
 
-      {data.tests.map(t => t.kind === 'ab' ? <AbCard key={t.key} t={t} /> : <PrepostCard key={t.key} t={t} />)}
+      {data.tests.map(t => <AbCard key={t.key} t={t} />)}
 
       <details className="block">
         <summary>Закрытые тесты <span className="count">{data.closed.length}</span></summary>

@@ -1,13 +1,13 @@
 import { kvMGet } from '@/lib/redis';
 import { loadBookings, loadPayments, slotStartMs, dayKey, dayList, today, shiftDay } from '@/lib/analytics';
 import { leadSourceOf } from '@/lib/leadSource';
-import { isZeroLevel } from '@/lib/telegram';
 import { getAdsMeta } from '@/lib/metaAds';
 
 // Вкладка «Аналитика → Тесты» (макет согласован Димой 08.12.2026).
 // Новый тест = одна запись в TESTS. A/B читает счётчики воронки вида
 // g27a_s13 / g27b_contacts (их пишет learn_easy.html) и заявки с attribution.<key> = 'a' | 'b'.
-// До/после сравнивает заявки сегмента по времени урока до и после выкладки.
+// Только настоящие тесты с контрольной группой. Изменения на всех (до/после) сюда не идут,
+// их разбираем в еженедельной сводке (решение Димы 08.12.2026).
 export const TESTS = [
   {
     key: 'g27',
@@ -31,22 +31,6 @@ export const TESTS = [
       { group: 'B', src: '/admin-tests/g27-b1.jpg', label: 'B, экран 1: урок собран' },
       { group: 'B', src: '/admin-tests/g27-b2.jpg', label: 'B, экран 2: расписание' }
     ]
-  },
-  {
-    key: 'g29',
-    kind: 'prepost',
-    title: 'G29. Напоминание «можно прийти с нуля»',
-    note: 'До/после, без деления · только уровень «Почти с нуля»',
-    deployed: '2026-12-09',
-    beforeDays: 30,
-    segment: isZeroLevel,
-    need: 30,
-    keepPct: 35,
-    dropPct: 25,
-    rule: 'Явка 35% и выше - оставляем. Ниже 25% - убираем.',
-    images: [
-      { group: 'После', src: '/admin-tests/g29.jpg', label: 'Напоминание за сутки, новый блок выделен' }
-    ]
   }
 ];
 
@@ -59,7 +43,6 @@ export const CLOSED_TESTS = [
 
 const isCheck = b => String((b.attribution && b.attribution.utm_source) || '').toLowerCase() === 'check';
 const isPast = b => { const s = slotStartMs(b); return s !== null && s < Date.now(); };
-const hasSlot = b => b.slot && b.slot !== 'no_time';
 
 // Вероятность, что доля B выше доли A (нормальное приближение).
 function probBBetter(xa, na, xb, nb) {
@@ -169,34 +152,13 @@ async function buildAb(test, source, bookings, payerIds) {
   return { ...test, arms, diffPp, nMin, prob, verdict, byDay, ads, dayN, end: shiftDay(test.start, test.plannedDays - 1) };
 }
 
-function buildPrepost(test, source, bookings, payerIds) {
-  const deployMs = new Date(test.deployed + 'T00:00:00+03:00').getTime();
-  const fromMs = deployMs - test.beforeDays * 86400000;
-  const seg = bookings.filter(b => hasSlot(b) && !isCheck(b) && test.segment(b) && (source === 'all' || leadSourceOf(b) === source));
-  const startOf = b => slotStartMs(b) || 0;
-  const before = bookingStats(seg.filter(b => startOf(b) >= fromMs && startOf(b) < deployMs), payerIds);
-  const after = bookingStats(seg.filter(b => startOf(b) >= deployMs), payerIds);
-  const pct = s => s.past ? s.attended / s.past : null;
-  const diffPp = pct(before) !== null && pct(after) !== null ? Math.round((pct(after) - pct(before)) * 100) : null;
-  let verdict = { kind: 'wait', title: 'Пока рано' };
-
-  if (after.past >= test.need) {
-    const p = Math.round(pct(after) * 100);
-
-    verdict = p >= test.keepPct ? { kind: 'ok', title: 'Оставляем' } : p < test.dropPct ? { kind: 'bad', title: 'Убираем' } : { kind: 'wait', title: 'Между порогами: решение за Димой' };
-  }
-
-  return { ...test, segment: undefined, before, after, diffPp, verdict };
-}
-
 export async function buildTests({ source = 'meta' } = {}) {
   const [bookings, payments] = await Promise.all([loadBookings(), loadPayments()]);
   const payerIds = new Set(payments.filter(p => p.bookingId).map(p => String(p.bookingId)));
   const out = [];
 
   for (const test of TESTS) {
-    if (test.kind === 'ab') out.push(await buildAb(test, source, bookings, payerIds));
-    else out.push(buildPrepost(test, source, bookings, payerIds));
+    out.push(await buildAb(test, source, bookings, payerIds));
   }
 
   return { source, tests: out, closed: CLOSED_TESTS, at: new Date().toISOString() };
