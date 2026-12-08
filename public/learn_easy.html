@@ -165,6 +165,12 @@ h2{font-size:21px;font-weight:700;color:var(--dark);line-height:1.3;margin-botto
 #s13.tg-info .s13-time,#s13.tg-time .s13-info,#s13.tg-info .plan-title{display:none!important}
 #s13InfoCta{display:none}
 #s13.tg-info #s13InfoCta{display:block}
+/* G27 (08.12.2026, A/B на вебе, макет согласован Димой): ветка B - экран времени двумя экранами,
+   как в Mini App, пояс одной строкой, кнопка закреплена внизу поверх сетки. */
+#s13.g27b.tg-time .content{padding-bottom:112px}
+#s13.g27b.tg-time #slotCta{position:fixed;bottom:22px;left:max(20px,calc(50% - 220px));right:max(20px,calc(50% - 220px));width:auto;margin:0;z-index:50}
+#s13.g27b.tg-time::after{content:'';position:fixed;left:0;right:0;bottom:0;height:112px;z-index:49;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(255,255,255,0),#fff 35%)}
 #slotsGrid .tslot .tz-note{font-size:10px;color:var(--gray);margin-top:2px}
 .spinner{display:inline-block;width:20px;height:20px;border:3px solid var(--border);border-top-color:var(--purple);border-radius:50%;animation:spin .6s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -853,6 +859,7 @@ const ATTRIBUTION = (function () {
       // Собранный при клике fbc не затираем кукой - она может быть от прошлого клика
       if (fbc && !out.fbc) out.fbc = fbc;
       out.tz = window.SY_USER_TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      if (window.SY_G27) out.g27 = window.SY_G27;
       return out;
     }
   };
@@ -1412,15 +1419,37 @@ function renderPlan() {
 // В Mini App экран времени не помещается целиком, а прокрутка там неудобная:
 // сначала «что будет на уроке», потом сетка (решение Димы 10.10.2026).
 // В веб-воронке и при переносе экран один, как раньше.
+// G27 (08.12.2026): A/B на вебе 50/50 по VISIT_ID. Ветка B - экран времени двумя экранами,
+// как в Mini App. Mini App и перенос в тест не входят. Ветка пишется в заявку (attribution.g27),
+// а шаги s13 / контакты / запись дублируются счётчиками g27a_* и g27b_*.
+const G27_ARM = (function () {
+  if (TG_APP || isReschedule || !VISIT_ID) return '';
+  let h = 0;
+  for (let i = 0; i < VISIT_ID.length; i++) h = (h * 31 + VISIT_ID.charCodeAt(i)) >>> 0;
+  return h % 2 ? 'b' : 'a';
+})();
+window.SY_G27 = G27_ARM;
+function trackG27(name) {
+  if (!G27_ARM) return;
+  fetch('/api/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ step: 'g27' + G27_ARM + '_' + name, src: VISIT_SOURCE, ad: VISIT_AD, vid: VISIT_ID, ch: TG_CHANNEL, ts: Date.now() })
+  }).catch(() => {});
+}
+
 function setS13Phase(phase) {
   const s13 = document.getElementById('s13');
   const title = document.getElementById('s13Title');
   s13.classList.remove('tg-info', 'tg-time');
-  if (!TG_APP || isReschedule) { title.textContent = 'Когда вам удобно?'; return; }
+  const split = (TG_APP || G27_ARM === 'b') && !isReschedule;
+  if (!split) { title.textContent = 'Когда вам удобно?'; return; }
+  if (G27_ARM === 'b') s13.classList.add('g27b');
   s13.classList.add(phase === 'time' ? 'tg-time' : 'tg-info');
   title.textContent = phase === 'time' ? 'Когда вам удобно?' : 'Ваш урок уже собран под вас';
   window.scrollTo(0, 0);
-  if (phase === 'time') trackStep('13t');
+  if (phase === 'time') { trackStep('13t'); trackG27('grid'); }
+  if (phase === 'info' && G27_ARM === 'b') trackG27('info');
 }
 
 function s13Back() {
@@ -1438,6 +1467,9 @@ function go(id) {
   nextScreen.classList.add('active');
   window.scrollTo(0, 0);
   trackStep(id);
+  if (id == 13) trackG27('s13');
+  if (id == 12) trackG27('contacts');
+  if (id == 14) trackG27('booked');
   if (id == 12 || id == 13) renderPlan();
   if (id == 13) { setS13Phase('info'); loadSlots(); }
   if (id == 12) renderChosenSlot();
@@ -1663,7 +1695,7 @@ function renderSlotGrid() {
   selectedSlot = null;
   const cta = document.getElementById('slotCta');
   cta.classList.add('disabled');
-  cta.textContent = 'Выберите время выше';
+  cta.textContent = G27_ARM === 'b' ? 'Выберите время' : 'Выберите время выше';
 
   // Ровно неделя вперёд. Шесть рабочих дней при работе понедельник–суббота
         // дают ровно семь календарных: одно воскресенье пропускается.
@@ -1766,10 +1798,20 @@ function renderSlotGrid() {
     });
     link.onclick = function (e) { e.preventDefault(); sel.style.display = 'block'; };
     sel.onchange = function () { if (sel.value) setUserTz(sel.value); };
+    if (G27_ARM === 'b') {
+      // G27 ветка B: пояс одной строкой над сеткой.
+      tzBar.style.cssText = 'font-size:12px;color:var(--gray);text-align:left;margin:4px 0 10px';
+      line1.textContent = '🕐 ' + (city ? city + ' (' + offset + ')' : offset) + (now ? ', сейчас ' + now : '') + ' · ';
+      link.textContent = 'другой пояс';
+      line1.appendChild(link);
+      tzBar.appendChild(line1);
+      tzBar.appendChild(sel);
+    } else {
     line2.appendChild(link);
     tzBar.appendChild(line1);
     tzBar.appendChild(line2);
     tzBar.appendChild(sel);
+    }
   }
   grid.parentNode.insertBefore(tzBar, grid);
 
