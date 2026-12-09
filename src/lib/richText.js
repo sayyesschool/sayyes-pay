@@ -62,7 +62,9 @@ export function sanitizeRich(html) {
   const src = String(html || '')
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(style|script|head|title)[^>]*>[\s\S]*?<\/\1>/gi, '');
-  const parts = src.split(/(<[^>]*>)/);
+  // Кавычки внутри тега учитываем: Telegram Web кладёт в атрибуты JSON с текстом сообщения,
+  // и знак «>» в нём не должен обрывать тег.
+  const parts = src.split(/(<(?:[^>"']|"[^"]*"|'[^']*')*>)/);
   let out = '';
   // Открытые элементы: { name, tags: [теги Telegram, которые мы для него открыли] }.
   const stack = [];

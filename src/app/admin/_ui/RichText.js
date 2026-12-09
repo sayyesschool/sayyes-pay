@@ -30,7 +30,19 @@ export default function RichText({ name = 'text', placeholder = '', defaultHtml 
 
   function sync() {
     if (!hidden.current || !box.current) return;
-    hidden.current.value = box.current.innerText.trim() ? box.current.innerHTML : '';
+    if (!box.current.innerText.trim()) {
+      hidden.current.value = '';
+      return;
+    }
+
+    // На сервер отправляем копию без лишних атрибутов: Telegram Web кладёт во вставку
+    // служебные data-атрибуты с JSON всего сообщения. Нужны только href и style.
+    const copy = box.current.cloneNode(true);
+
+    copy.querySelectorAll('*').forEach(el => {
+      for (const a of [...el.attributes]) if (a.name !== 'href' && a.name !== 'style') el.removeAttribute(a.name);
+    });
+    hidden.current.value = copy.innerHTML;
   }
 
   function cmd(command, arg) {
