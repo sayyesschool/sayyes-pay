@@ -66,23 +66,25 @@ export function tgRef(res, chatId, text, markup = null) {
 
 // Перенос сообщения в другую карточку (09.12.2026): до исправления e67c148 ответы
 // менеджеров из бота иногда записывались в карточку предыдущего ученика.
-export async function moveThreadItem(fromId, itemId, toId) {
+// Старые сообщения (до 25.11.2026) без id: ищем по времени и отправителю-менеджеру.
+export async function moveThreadItem(fromId, itemId, toId, at = null) {
   const src = await kvGet(KEY(fromId));
   const list = Array.isArray(src) ? src : [];
-  const item = list.find(x => x && x.id === itemId);
+  const match = x => x && (itemId ? x.id === itemId : (!x.id && x.at === at && x.from === 'manager'));
+  const item = list.find(match);
 
   if (!item) return { ok: false, error: 'Сообщение не найдено в ' + fromId };
 
   const dst = await kvGet(KEY(toId));
   const target = Array.isArray(dst) ? dst : [];
 
-  if (!target.some(x => x && x.id === itemId)) {
+  if (!target.some(x => x && x.at === item.at && x.text === item.text)) {
     target.push({ ...item, movedFrom: fromId, movedAt: new Date().toISOString() });
     target.sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
     await kvSet(KEY(toId), target.slice(-50), 60 * 60 * 24 * 180);
   }
 
-  await kvSet(KEY(fromId), list.filter(x => !x || x.id !== itemId), 60 * 60 * 24 * 180);
+  await kvSet(KEY(fromId), list.filter(x => !match(x)), 60 * 60 * 24 * 180);
 
   return { ok: true };
 }

@@ -75,9 +75,9 @@ export async function GET() {
 export async function POST(request) {
   if (!(await guard())) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
 
-  const { from, item, to } = await request.json();
+  const { from, item, at, to } = await request.json();
 
-  if (!from || !item || !to) return NextResponse.json({ ok: false, error: 'from, item, to' }, { status: 400 });
+  if (!from || (!item && !at) || !to) return NextResponse.json({ ok: false, error: 'from, item|at, to' }, { status: 400 });
 
-  return NextResponse.json(await moveThreadItem(String(from), String(item), String(to)));
+  return NextResponse.json(await moveThreadItem(String(from), item ? String(item) : null, String(to), at ? String(at) : null));
 }
