@@ -13,6 +13,8 @@ import { sourceLine } from '@/lib/leadSource';
 import { getProfiles } from '@/lib/access';
 import { mskText } from '@/lib/offerChain';
 import { trainingLine, REFUSE_REASONS } from '@/lib/training';
+import { escapeHtml } from '@/lib/richText';
+import RichText from '@/app/admin/_ui/RichText';
 
 export const dynamic = 'force-dynamic';
 
@@ -460,7 +462,9 @@ export default async function ClientPage({ params, searchParams }) {
                       {item.file.fileId ? <span className="muted"> · открыть</span> : <span className="muted"> · во вложении письма</span>}
                     </div>
                   )}
-                  <span style={item.deletedAt ? { textDecoration: 'line-through', opacity: 0.6 } : null}>{item.text}</span>
+                  {item.html
+                    ? <span className="rich-out" style={item.deletedAt ? { textDecoration: 'line-through', opacity: 0.6 } : null} dangerouslySetInnerHTML={{ __html: item.html }} />
+                    : <span style={item.deletedAt ? { textDecoration: 'line-through', opacity: 0.6 } : null}>{item.text}</span>}
                   <span className="meta">
                     {item.channel === 'email' ? '✉️ письмо · ' : ''}
                     {item.from === 'student' ? 'ученик' : (item.by || 'школа')} · {fmt(item.at)}
@@ -484,7 +488,7 @@ export default async function ClientPage({ params, searchParams }) {
                           <input type="hidden" name="id" value={booking.id} />
                           <input type="hidden" name="item" value={item.id} />
                           <input type="hidden" name="back" value={back} />
-                          <div className="field"><textarea name="text" defaultValue={item.tg.text || item.text} /></div>
+                          <div className="field"><RichText defaultHtml={item.tg.html || item.tg.text || escapeHtml(item.text || '')} defaultText={item.text} /></div>
                           <button type="submit">Сохранить</button>
                           <span className="muted"> Отмена - нажмите «✏️ Изменить» ещё раз</span>
                         </form>
@@ -515,8 +519,12 @@ export default async function ClientPage({ params, searchParams }) {
             <input type="hidden" name="id" value={booking.id} />
             <input type="hidden" name="back" value={back} />
             <div className="field">
-              <textarea name="text" placeholder="Сообщение уйдёт в бот от имени школы" />
+              <RichText placeholder="Сообщение уйдёт в бот от имени школы" />
             </div>
+            <p className="muted">
+              Вставленный из Telegram текст сохраняет ссылки и выделение.
+              Чтобы сделать ссылку: выделите слово и нажмите 🔗.
+            </p>
             <div className="field">
               <label>📎 Файл (необязательно, до 4 МБ: фото, PDF, документ)</label>
               <input type="file" name="file" />
@@ -537,7 +545,7 @@ export default async function ClientPage({ params, searchParams }) {
               )}
               <div className="field">
                 <label>Ответить письмом на {booking.email}</label>
-                <textarea name="text" placeholder="Письмо уйдёт от info@sayyestoenglish.com с вашим именем в строке «От кого»" />
+                <RichText placeholder="Письмо уйдёт от info@sayyestoenglish.com с вашим именем в строке «От кого»" />
               </div>
               <div className="field">
                 <label>📎 Вложение (необязательно, до 4 МБ)</label>

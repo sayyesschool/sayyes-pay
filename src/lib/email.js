@@ -850,11 +850,15 @@ export async function sendOfferChainEmail(booking, { subject, paragraphs, link, 
 }
 
 // Ответ менеджера из карточки ученика: продолжает ту же цепочку писем.
-export async function sendManagerReplyEmail(booking, { text, managerName, subject, inReplyTo, references, files }) {
+// html: текст с оформлением из поля админки (richText.js), уже очищенный и экранированный.
+export async function sendManagerReplyEmail(booking, { text, html: richHtml, managerName, subject, inReplyTo, references, files }) {
   if (!booking || !booking.email || !text) return { skipped: 'no email or text' };
 
-  const paragraphs = String(text).trim().split(/\n{2,}/).map(p =>
-    '<tr><td style="font-size:14px;line-height:1.7;color:#444;padding-bottom:14px">' + esc(p).replace(/\n/g, '<br>') + '</td></tr>'
+  const body = richHtml
+    ? String(richHtml).trim().replace(/<a href=/g, '<a style="color:#6d28d9" href=')
+    : esc(String(text).trim());
+  const paragraphs = body.split(/\n{2,}/).map(p =>
+    '<tr><td style="font-size:14px;line-height:1.7;color:#444;padding-bottom:14px">' + p.replace(/\n/g, '<br>') + '</td></tr>'
   ).join('');
   const html = layout(
     paragraphs

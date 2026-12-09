@@ -8,7 +8,7 @@ const KEY = bookingId => 'thread:' + bookingId;
 // channel: 'bot' (по умолчанию) или 'email' - письма цепочки и ответы на них (10.11.2026).
 // tg (25.11.2026): {chatId, messageId, text, markup} сообщения, ушедшего в бот. По нему
 // менеджер может изменить или удалить сообщение у ученика из карточки.
-export async function addMessage(bookingId, { from, text, by, channel, subject, tg, file }) {
+export async function addMessage(bookingId, { from, text, by, channel, subject, tg, file, html }) {
   if (!bookingId || (!text && !file)) return;
 
   try {
@@ -24,7 +24,10 @@ export async function addMessage(bookingId, { from, text, by, channel, subject, 
       ...(tg && tg.chatId && tg.messageId ? { tg } : {}),
       // file: { name, size, type, fileId? } - вложение; fileId есть только у файлов, ушедших в бот.
       ...(file && file.name ? { file } : {}),
-      text: String(text || '').slice(0, 4000)
+      text: String(text || '').slice(0, 4000),
+      // html: оформленный текст менеджера (ссылки, жирный), уже очищенный richText.js.
+      // Храним, только если в нём есть теги: обычный текст показываем как текст.
+      ...(html && /<[a-z]/.test(String(html)) ? { html: String(html).slice(0, 8000) } : {})
     });
 
     await kvSet(KEY(bookingId), list.slice(-50), 60 * 60 * 24 * 180);

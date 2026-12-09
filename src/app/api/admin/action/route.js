@@ -15,6 +15,7 @@ import {
 import { blockSlots, openSlots, setWeekHours } from '@/lib/schedule';
 import { attachPayment, detachPayment, unskipPayment } from '@/lib/stripePayments';
 import { addTgSpend, deleteTgSpend } from '@/lib/tgPerformance';
+import { richFromForm } from '@/lib/richText';
 
 // Все действия менеджера приходят сюда обычной формой, без единой строчки
 // клиентского JS: так админка работает на любом телефоне и не ломается,
@@ -93,7 +94,9 @@ export async function POST(request) {
     else if (action === 'mail-reply') {
       const up = await readUpload(form.get('file'));
 
-      result = up.error ? { ok: false, error: up.error } : await replyByEmail(id, String(form.get('text') || ''), by, up.file);
+      const rich = richFromForm(form);
+
+      result = up.error ? { ok: false, error: up.error } : await replyByEmail(id, rich.plain, by, up.file, rich.tg);
     }
     else if (action === 'offer-launch') result = await launchOffer(id, String(form.get('manager') || ''), by);
     else if (action === 'offer-stop') result = await stopOffer(id, by);
@@ -106,7 +109,9 @@ export async function POST(request) {
     else if (action === 'message') {
       const up = await readUpload(form.get('file'));
 
-      result = up.error ? { ok: false, error: up.error } : await messageStudent(id, String(form.get('text') || ''), by, up.file);
+      const rich = richFromForm(form);
+
+      result = up.error ? { ok: false, error: up.error } : await messageStudent(id, rich.plain, by, up.file, rich.tg);
     }
     else if (action === 'training-set') {
       result = await setTraining(id, {
@@ -117,7 +122,11 @@ export async function POST(request) {
       }, by);
     }
     else if (action === 'training-clear') result = await clearTraining(id, by);
-    else if (action === 'msg-edit') result = await editStudentMessage(id, String(form.get('item') || ''), String(form.get('text') || ''), by);
+    else if (action === 'msg-edit') {
+      const rich = richFromForm(form);
+
+      result = await editStudentMessage(id, String(form.get('item') || ''), rich.plain, by, rich.tg);
+    }
     else if (action === 'msg-delete') result = await deleteStudentMessage(id, String(form.get('item') || ''), by);
     else if (action === 'archive-unmarked') result = await archiveUnmarked(form.get('days'), by);
     // Оплата есть в Stripe, а заявке о ней ничего не известно: счёт выставили

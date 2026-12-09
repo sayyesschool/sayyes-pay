@@ -11,6 +11,7 @@ import { sendIntroOfferEmail, sendBookingConfirmation, sendRescheduleOfferEmail,
 import { getProfiles } from '@/lib/access';
 import { getAllActiveBookings } from '@/lib/redis';
 import { addMessage, getThread, updateThreadItem, tgRef } from '@/lib/thread';
+import { escapeHtml } from '@/lib/richText';
 
 // Действия менеджера из веба. Делают ровно то же, что кнопки бота, и теми же
 // полями заявки: иначе две половины системы начнут расходиться в цифрах.
@@ -581,30 +582,34 @@ function sizeLabel(bytes) {
 }
 
 // --- Сообщение ученику ---
-export async function messageStudent(bookingId, text, by, file = null) {
+// text: текст без оформления; html: то же с оформлением для Telegram (richText.js).
+// Без html текст экранируем: раньше он уходил как HTML, и «<» в тексте ломал отправку.
+export async function messageStudent(bookingId, text, by, file = null, html = null) {
   const booking = await getBooking(bookingId);
   const body = String(text || '').trim();
+  const tgBody = html ? String(html).trim() : escapeHtml(body);
 
   if (!booking) return { ok: false, error: 'Запись не найдена' };
   if (!body && !file) return { ok: false, error: 'Пустое сообщение' };
   if (!booking.chatId) return { ok: false, error: 'У ученика нет чата с ботом — напишите на почту' };
   if (file && body.length > 1024) return { ok: false, error: 'С файлом подпись до 1024 знаков (ограничение Telegram). Отправьте текст отдельным сообщением' };
 
-  const res = file ? await sendFile(booking.chatId, file, body) : await sendMessage(booking.chatId, body);
+  const res = file ? await sendFile(booking.chatId, file, tgBody) : await sendMessage(booking.chatId, tgBody);
 
   if (!res || !res.ok) return { ok: false, error: 'Telegram не принял сообщение' + (res && res.description ? ': ' + res.description : '') };
 
   const tg = tgRef(res, booking.chatId, body);
 
+  if (tg) tg.html = tgBody;
   if (tg && file) tg.kind = 'file';
 
   await addMessage(bookingId, {
-    from: 'manager', text: body, by: '@' + by, tg,
+    from: 'manager', text: body, html: tgBody, by: '@' + by, tg,
     ...(file ? { file: { name: file.name, size: file.size, type: file.type, fileId: res.fileId || null } } : {})
   });
   await updateBooking(bookingId, { lastManagerMessageAt: new Date().toISOString() });
   await notifyManagers('✍️ @' + by + ' написал(а) ученику ' + (booking.name || booking.id) + ':\n\n'
-    + (file ? '📎 ' + file.name + ' (' + sizeLabel(file.size) + ')' + (body ? '\n' : '') : '') + body);
+    + (file ? '📎 ' + escapeHtml(file.name) + ' (' + sizeLabel(file.size) + ')' + (body ? '\n' : '') : '') + tgBody);
 
   return { ok: true, message: file ? 'Сообщение с файлом отправлено' : 'Сообщение отправлено' };
 }
@@ -663,7 +668,7 @@ export async function offerReschedule(bookingId, by) {
 // Ответ ученику письмом из карточки (10.11.2026). Уходит от info@ с именем
 // менеджера, запустившего оффер («Кристина | Say Yes!»), а если оффер не запускали,
 // с именем того, кто отвечает. Продолжает ту же цепочку писем (In-Reply-To).
-export async function replyByEmail(bookingId, text, by, file = null) {
+export async function replyByEmail(bookingId, text, by, file = null, html = null) {
   const booking = await getBooking(bookingId);
 
   if (!booking) return { ok: false, error: 'Запись не найдена' };
@@ -682,6 +687,7 @@ export async function replyByEmail(bookingId, text, by, file = null) {
   const subject = /^re:/i.test(base) ? base : 'Re: ' + base;
   const res = await sendManagerReplyEmail(booking, {
     text: String(text).trim(),
+    html: html || null,
     managerName,
     subject,
     inReplyTo: booking.mailLastInboundId || booking.mailLastOutId || null,
@@ -692,7 +698,7 @@ export async function replyByEmail(bookingId, text, by, file = null) {
   if (!res || !res.ok) return { ok: false, error: 'Письмо не ушло: проблема на стороне почты, попробуйте позже' };
 
   await addMessage(booking.id, {
-    from: 'manager', by: '@' + by, channel: 'email', subject, text: String(text).trim(),
+    from: 'manager', by: '@' + by, channel: 'email', subject, text: String(text).trim(), ...(html ? { html } : {}),
     ...(file ? { file: { name: file.name, size: file.size, type: file.type } } : {})
   });
   await updateBooking(booking.id, { mailThread: true, mailLastOutId: res.messageId, mailLastSubject: subject.replace(/^re:\s*/i, '') });
@@ -746,7 +752,7 @@ async function threadItem(bookingId, itemId) {
   return { item };
 }
 
-export async function editStudentMessage(bookingId, itemId, text, by) {
+export async function editStudentMessage(bookingId, itemId, text, by, html = null) {
   const booking = await getBooking(bookingId);
 
   if (!booking) return { ok: false, error: 'Запись не найдена' };
@@ -757,14 +763,16 @@ export async function editStudentMessage(bookingId, itemId, text, by) {
 
   if (error) return { ok: false, error };
   if (!next && item.tg.kind !== 'file') return { ok: false, error: 'Пустой текст. Чтобы убрать сообщение, нажмите «Удалить»' };
-  if (next === item.tg.text) return { ok: true, message: 'Текст не изменился' };
+  const nextHtml = html ? String(html).trim() : escapeHtml(next);
+
+  if (nextHtml === (item.tg.html || item.tg.text || '')) return { ok: true, message: 'Текст не изменился' };
 
   if (item.tg.kind === 'file' && next.length > 1024) return { ok: false, error: 'Подпись к файлу до 1024 знаков' };
 
   const opts = item.tg.markup ? { reply_markup: item.tg.markup } : {};
   const res = item.tg.kind === 'file'
-    ? await editCaption(item.tg.chatId, item.tg.messageId, next, opts)
-    : await editMessage(item.tg.chatId, item.tg.messageId, next, opts);
+    ? await editCaption(item.tg.chatId, item.tg.messageId, nextHtml, opts)
+    : await editMessage(item.tg.chatId, item.tg.messageId, nextHtml, opts);
 
   if (!res || !res.ok) {
     return { ok: false, error: 'Telegram не дал изменить' + (res && res.description ? ': ' + res.description : '') };
@@ -775,12 +783,13 @@ export async function editStudentMessage(bookingId, itemId, text, by) {
   await updateThreadItem(bookingId, itemId, cur => ({
     ...cur,
     text: next,
-    tg: { ...cur.tg, text: next },
+    html: /<[a-z]/.test(nextHtml) ? nextHtml : undefined,
+    tg: { ...cur.tg, text: next, html: nextHtml },
     history: [...(cur.history || []), { text: cur.text, at, by: '@' + by }],
     editedAt: at,
     editedBy: '@' + by
   }));
-  await notifyManagers('✏️ @' + by + ' изменил(а) сообщение ученику ' + (booking.name || booking.id) + ':\n\n' + next);
+  await notifyManagers('✏️ @' + by + ' изменил(а) сообщение ученику ' + (booking.name || booking.id) + ':\n\n' + nextHtml);
 
   return { ok: true, message: 'Сообщение у ученика изменено' };
 }
