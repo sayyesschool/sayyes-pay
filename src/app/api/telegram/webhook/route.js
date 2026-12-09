@@ -2588,6 +2588,10 @@ async function handleMgrWrite(chatId, bookingId, callbackQueryId) {
 
   await answerCallback(callbackQueryId);
   await kvSet(`mgr_reply:${chatId}`, String(booking.chatId), 86400);
+  // 09.12.2026: здесь не обновлялся mgr_last, и ответ уходил нужному ученику, а в переписку
+  // админки записывался в карточку того, кому менеджер отвечал до этого (Виктория писала
+  // qgamwzfh, а сообщение легло к 7tnde2w4). Кому пишем и куда записываем - всегда одна запись.
+  await kvSet(`mgr_last:${chatId}`, String(booking.id), 86400);
   // Ответ из личной карточки, а не из группы: отметку в группу не ставим.
   await kvDel(`mgr_from_group:${chatId}`);
   await sendMessage(chatId,
@@ -2818,7 +2822,17 @@ async function handleRelayFromManager(managerChatId, message) {
 
   // Ответ менеджера тоже попадает в переписку заявки: карточка должна показывать
   // диалог целиком, а не половину.
-  const lastBooking = await kvGet('mgr_last:' + managerChatId);
+  let lastBooking = await kvGet('mgr_last:' + managerChatId);
+
+  // Страховка: в переписку пишем, только если запись действительно этого ученика.
+  // Не совпало - ищем запись по его чату, иначе не пишем никуда, но не в чужую карточку.
+  if (lastBooking) {
+    const lb = await getBooking(lastBooking);
+
+    if (!lb || String(lb.chatId) !== String(targetChatId)) lastBooking = (await getUserBooking(targetChatId)) || null;
+  } else {
+    lastBooking = (await getUserBooking(targetChatId)) || null;
+  }
 
   if (lastBooking && message.text) {
     await addMessage(lastBooking, {
