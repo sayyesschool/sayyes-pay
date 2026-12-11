@@ -29,12 +29,14 @@ function whenPhrase(b, now) {
 
   if (!local || !lessonDate) return 'В ' + msk + ' по московскому времени';
 
+  // Пояс неизвестен: время по CET, как во всех сообщениях ученикам (11.12.2026, Дима).
+
   const dayOf = key => Date.UTC(...key.split('-').map((x, i) => (i === 1 ? Number(x) - 1 : Number(x))));
   const diff = Math.round((dayOf(clientDayKey(b, lessonDate)) - dayOf(clientDayKey(b, now))) / 86400000);
   const day = diff === 0 ? 'Сегодня' : diff === 1 ? 'Завтра' : local.date;
 
   return local.assumed
-    ? day + ' в ' + msk + ' по московскому времени'
+    ? day + ' в ' + local.time + ' (CET)'
     : day + ' в ' + local.time + ' по вашему времени';
 }
 
@@ -43,15 +45,17 @@ export function askText(b, now = new Date(), channel = 'bot') {
   const name = firstName(b);
   const hello = clientHour(b, now) >= 18 ? 'добрый вечер' : 'добрый день';
   const greet = name ? name + ', ' + hello + '!' : hello[0].toUpperCase() + hello.slice(1) + '!';
-  const reply = channel === 'email'
-    ? 'просто нажмите кнопку ниже или ответьте на это письмо в течение 2 часов'
+  // В письме только кнопки (11.12.2026, Дима): «ответьте на письмо» не предлагаем.
+  const email = channel === 'email';
+  const reply = email
+    ? 'просто нажмите кнопку ниже в течение 2 часов'
     : 'просто ответьте на это сообщение в течение 2 часов';
 
   return [
     greet,
     whenPhrase(b, now) + ' у вас пробный урок. Подтвердите, пожалуйста, что получится прийти: ' + reply + '. '
       + 'Места на пробные уроки ограничены, поэтому без подтверждения бронь, к сожалению, снимается.',
-    'Если время неудобно, напишите, и мы подберём другое.'
+    email ? 'Если время неудобно, нажмите «Перенести» и выберите другое.' : 'Если время неудобно, напишите, и мы подберём другое.'
   ];
 }
 
