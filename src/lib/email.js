@@ -606,6 +606,26 @@ export async function sendConfirmRequestEmail(booking) {
   return deliver(baseMsg(booking, 'Подтвердите пробный урок — ' + when, html), 'confirm-request');
 }
 
+// Запрос подтверждения по кнопке «📨 Подтвердить всем» (11.12.2026, макет согласован Димой).
+// Тот же текст, что в боте (confirmAsk.js), и три кнопки: подтвердить, перенести, отменить.
+// Отмена ведёт на страницу с вопросом «Отменить?»: почтовые сканеры открывают ссылки сами.
+export async function sendConfirmAskEmail(booking, lines, when) {
+  if (!booking || !booking.email) return { skipped: 'no email' };
+
+  const id = encodeURIComponent(booking.id);
+  const small = (href, label) => '<a href="' + href + '" style="color:#5B2D8E;font-size:14px;font-weight:700;margin-right:18px">' + label + '</a>';
+  const html = layout(
+    lines.map(p => '<tr><td style="font-size:14px;line-height:1.7;color:#444;padding-bottom:14px">' + esc(p) + '</td></tr>').join('')
+    + button(confirmLink(booking), 'Подтвердить')
+    + '<tr><td style="padding-top:12px">'
+    + small(SITE() + '/learn_easy?reschedule=' + id, 'Перенести')
+    + small(SITE() + '/api/confirm?b=' + id + '&a=cancel', 'Отменить')
+    + '</td></tr>'
+  );
+
+  return deliver(baseMsg(booking, 'Подтвердите пробный урок: ' + String(when || '').replace(/^В /, 'в '), html), 'confirm-ask');
+}
+
 // Утро дня урока (11.11.2026, макет согласован Димой). Только почта: заменяет
 // второе письмо «подтвердите», чтобы двух писем подряд не было.
 export async function sendMorningReminderEmail(booking) {

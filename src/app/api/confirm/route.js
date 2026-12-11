@@ -1,4 +1,6 @@
-import { getBooking, updateBooking } from '@/lib/redis';
+import { getBooking, updateBooking, removeBookedSlot } from '@/lib/redis';
+import { addMessage } from '@/lib/thread';
+import { formatBookingForManager } from '@/lib/telegram';
 import { sendTrialConfirmed } from '@/lib/meta';
 import { notifyManagers } from '@/lib/managers';
 import { localSlot, yourTime } from '@/lib/time';
@@ -55,6 +57,15 @@ export async function GET(request) {
     return page('Запись отменена', 'Этот урок был отменён. Записаться заново: <a href="https://www.sayyestoenglish.com/learn_easy">выбрать время</a>.', 'bad');
   }
 
+  // «Отменить» из письма с запросом подтверждения (11.12.2026). Ссылка только показывает
+  // вопрос, отменяет кнопка (POST): почтовые сканеры открывают ссылки из писем сами.
+  if (request.nextUrl.searchParams.get('a') === 'cancel') {
+    return page('Отменить пробный урок?', 'Урок ' + whenText(booking) + '.<br><br>'
+      + '<form method="post" action="/api/confirm?b=' + encodeURIComponent(booking.id) + '&a=cancel">'
+      + '<button type="submit" style="padding:12px 22px;border:0;border-radius:100px;background:#9b2c2c;color:#fff;font:inherit;font-weight:700;cursor:pointer">Да, отменить</button>'
+      + '</form><br>Хотите другое время? <a href="https://www.sayyestoenglish.com/learn_easy?reschedule=' + encodeURIComponent(booking.id) + '">Перенести урок</a>', 'bad');
+  }
+
   const when = whenText(booking);
 
   if (booking.confirmed) {
@@ -83,4 +94,39 @@ export async function GET(request) {
   }
 
   return page('Спасибо, ждём вас!', 'Урок ' + when + '. Ссылка на Zoom — в письме с подтверждением записи.');
+}
+
+// Отмена учеником из письма (11.12.2026): то же, что «Да, отменить» в боте.
+export async function POST(request) {
+  const id = request.nextUrl.searchParams.get('b');
+  const booking = id ? await getBooking(id) : null;
+
+  if (!booking || request.nextUrl.searchParams.get('a') !== 'cancel') {
+    return page('Запись не найдена', 'Похоже, ссылка устарела. Напишите нам — мы разберёмся.', 'bad');
+  }
+
+  if (booking.status === 'cancelled') {
+    return page('Запись уже отменена', 'Если захотите записаться снова: <a href="https://www.sayyestoenglish.com/learn_easy">выбрать время</a>.', 'bad');
+  }
+
+  if (booking.slot && booking.slot !== 'no_time') await removeBookedSlot(booking.slot);
+
+  await updateBooking(booking.id, {
+    status: 'cancelled',
+    cancelledAt: new Date().toISOString(),
+    cancelledBy: 'student',
+    cancelSource: 'email_student'
+  });
+
+  try {
+    await addMessage(booking.id, {
+      from: 'system', by: 'почта',
+      text: '❌ Ученик отменил запись по ссылке из письма' + (booking.slotDate ? ' (урок ' + booking.slotDate + ' ' + (booking.slotMsk || '') + ' МСК)' : '')
+    });
+    await notifyManagers(formatBookingForManager(booking, 'cancel'));
+  } catch (e) {
+    console.error('Email cancel notify error:', e);
+  }
+
+  return page('Запись отменена', 'Если захотите записаться снова: <a href="https://www.sayyestoenglish.com/learn_easy">выбрать время</a>.', 'bad');
 }

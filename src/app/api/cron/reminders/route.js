@@ -14,6 +14,7 @@ import { botTouch, logTouch } from '@/lib/touch';
 import { verifyQstash } from '@/lib/qstashAuth';
 import { getThread } from '@/lib/thread';
 import { isContactCandidate, postContactList, refreshContactLists } from '@/lib/contactList';
+import { sendDueAsks } from '@/lib/confirmAsk';
 import { kvGet as kvGetRaw } from '@/lib/redis';
 
 // Protect cron endpoint
@@ -751,6 +752,15 @@ export async function GET(request, rawBody = '') {
       console.error('Host reminder error:', e);
     }
 
+    // Запросы подтверждения, отложенные до утра ученика (кнопка «Подтвердить всем», 11.12.2026).
+    let confirmAsks = 0;
+
+    try {
+      confirmAsks = await sendDueAsks(bookings, now);
+    } catch (e) {
+      console.error('Confirm asks error:', e);
+    }
+
     // Списки «не подтвердили» в группу менеджеров (11.11.2026).
     let contactLists = null;
 
@@ -796,6 +806,7 @@ export async function GET(request, rawBody = '') {
       offersSent,
       sentMorning,
       contactLists,
+      confirmAsks,
       hostReminders,
       review,
       funnelAlert,

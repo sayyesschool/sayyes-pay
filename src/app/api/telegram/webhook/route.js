@@ -31,7 +31,7 @@ import {
 } from '@/lib/telegram';
 import { notifyManagers, isManagerChat, getManagerChatIds, getManagerChatMap } from '@/lib/managers';
 import { isBotManager, managerUsernames, superUsernames, isHost, hostUsernames } from '@/lib/access';
-import { claimContact } from '@/lib/contactList';
+import { claimContact, askConfirmList } from '@/lib/contactList';
 
 // Verify webhook secret (optional extra security)
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -2999,6 +2999,22 @@ export async function POST(request) {
         case 'mgr_payi':
           await handleMgrPayIntro(chatId, bookingId, params[1], callbackId);
           break;
+        // «📨 Подтвердить всем» в списке «не подтвердили» (11.12.2026).
+        case 'clist_ask': {
+          const username = from && from.username;
+
+          if (!(await isBotManager(username))) {
+            await answerCallback(callbackId, 'Отправлять могут только менеджеры школы');
+            break;
+          }
+
+          const r = await askConfirmList(params.join(':'), '@' + username);
+
+          await answerCallback(callbackId, r.ok
+            ? 'Отправлено: ' + (r.bot + r.email) + (r.morning ? ', утром уйдёт: ' + r.morning : '') + (r.failed ? ', не ушло: ' + r.failed : '')
+            : r.error);
+          break;
+        }
         case 'mgr_write':
           if (message.chat.type !== 'private') {
             await handleMgrWriteFromGroup(chatId, bookingId, callbackId, from);

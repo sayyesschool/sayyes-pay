@@ -1,6 +1,7 @@
 import { kvGet, kvSet, getBooking, updateBooking } from '@/lib/redis';
 import { sendMessage, editMessage } from '@/lib/telegram';
 import { localSlot, tzHuman, clientHour, isClientNight } from '@/lib/time';
+import { askOrDefer } from '@/lib/confirmAsk';
 
 // Кому написать перед пробным уроком (11.11.2026, макеты согласованы Димой).
 //
@@ -25,6 +26,8 @@ const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'и�
 const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const firstName = b => esc(String((b && b.name) || 'Ученик').trim().split(/\s+/)[0]).slice(0, 20);
 const slotMsk = slot => String(slot || '').split('_')[1] || '';
+
+const mskClock = iso => (iso ? new Date(new Date(iso).getTime() + 3 * 3600 * 1000).toISOString().slice(11, 16) : '');
 
 export function dayLabel(dateKey) {
   const [, m, d] = String(dateKey).split('-').map(Number);
@@ -72,6 +75,13 @@ function statusOf(item, b) {
   }
   if (b.confirmed) return { text: ' - ✅ подтверждено', done: true };
   if (b.contactClaimBy) return { text: ' - пишет ' + esc(b.contactClaimBy), done: false };
+  if (b.confirmAskAt) return { text: ' - 📨 запрос отправлен' + (b.confirmAskVia === 'email' ? ' (почта)' : ''), done: false, asked: true };
+  if (b.confirmAskDueAt) {
+    const local = localSlot(b);
+    const tz = local && !local.assumed ? ' у ученика' : '';
+
+    return { text: ' - 📨 запрос уйдёт утром (9:00' + tz + ')', done: false, asked: true };
+  }
 
   return { text: '', done: false };
 }
@@ -79,6 +89,7 @@ function statusOf(item, b) {
 function render(list, byId) {
   const lines = [];
   const rows = [];
+  let askable = 0;
 
   list.items.forEach((item, i) => {
     const b = byId.get(item.id);
@@ -86,6 +97,8 @@ function render(list, byId) {
     const prefix = list.kind === 'ping' ? '' : (i + 1) + '. ';
 
     lines.push(prefix + item.base + st.text);
+
+    if (!st.done && b && !st.asked && !b.contactClaimBy) askable++;
 
     if (!st.done && b) {
       const label = firstName(b) + ' ' + slotMsk(item.slot);
@@ -96,9 +109,18 @@ function render(list, byId) {
     }
   });
 
+  // Как в макете: строка о запросе сразу под заголовком.
+  const title = list.askedBy
+    ? list.title + '\n📨 Запрос подтверждения отправлен всем, ' + esc(list.askedBy) + ', ' + mskClock(list.askedAt)
+    : list.title;
   const text = list.kind === 'ping'
-    ? list.title + '\n' + lines.join('\n') + '\n\n' + list.intro
-    : list.title + '\n\n' + list.intro + '\n\n' + lines.join('\n');
+    ? title + '\n' + lines.join('\n') + '\n\n' + list.intro
+    : title + '\n\n' + list.intro + '\n\n' + lines.join('\n');
+
+  // «📨 Подтвердить всем» (11.12.2026): одно сообщение с кнопками всем, кого ещё не взяли.
+  if (!list.askedBy && askable) {
+    rows.unshift([{ text: list.kind === 'ping' ? '📨 Запросить подтверждение' : '📨 Подтвердить всем', callback_data: 'clist_ask:' + list.key }]);
+  }
 
   return { text, keyboard: { inline_keyboard: rows } };
 }
@@ -223,4 +245,44 @@ export async function claimContact(booking, username) {
   }
 
   return true;
+}
+
+// Кнопка «📨 Подтвердить всем» в списке (11.12.2026). by - '@username' нажавшего.
+// Пропускаем тех, кого менеджер уже взял себе, подтвердивших, снятых и перенесённых.
+export async function askConfirmList(key, by, now = new Date()) {
+  const list = await kvGet(KEY(key));
+
+  if (!list) return { ok: false, error: 'Список не найден' };
+  if (list.askedBy) return { ok: false, error: 'Уже отправлено: ' + list.askedBy };
+
+  // Ставим отметку сразу: второе нажатие (или второй менеджер) не отправит повторно.
+  list.askedBy = by;
+  list.askedAt = now.toISOString();
+  await kvSet(KEY(key), list, TTL);
+
+  const out = { bot: 0, email: 0, morning: 0, failed: 0 };
+
+  for (const item of list.items) {
+    const b = await getBooking(item.id);
+
+    if (!b || b.slot !== item.slot || b.contactClaimBy || statusOf(item, b).done) continue;
+
+    try {
+      const r = await askOrDefer(b, by, now);
+
+      if (r) out[r]++;
+      else if (!b.confirmAskAt && !b.confirmAskDueAt) out.failed++;
+    } catch (e) {
+      out.failed++;
+      console.error('Confirm ask error:', b.id, e);
+    }
+  }
+
+  try {
+    await refreshContactList(key);
+  } catch (e) {
+    console.error('Contact list refresh after ask error:', key, e);
+  }
+
+  return { ok: true, ...out };
 }

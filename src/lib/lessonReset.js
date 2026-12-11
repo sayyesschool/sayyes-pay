@@ -35,6 +35,12 @@ export const LESSON_RESET = {
   contactList: null,
   contactClaimBy: null,
   contactClaimAt: null,
+  // Запрос подтверждения кнопкой «Подтвердить всем» (confirmAsk.js)
+  confirmAskAt: null,
+  confirmAskBy: null,
+  confirmAskVia: null,
+  confirmAskDueAt: null,
+  confirmAskFailedAt: null,
   // Ведущий брал прошлое время: на новое время урок берут заново
   hostUsername: null,
   hostName: null,
