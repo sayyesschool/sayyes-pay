@@ -1,6 +1,6 @@
 import { kvGet, kvSet, getBooking, updateBooking } from '@/lib/redis';
 import { sendMessage, editMessage } from '@/lib/telegram';
-import { localSlot, tzHuman, clientHour, isClientNight } from '@/lib/time';
+import { localSlot, tzHuman, clientHour, isClientNight, slotKeyToDate } from '@/lib/time';
 import { askOrDefer } from '@/lib/confirmAsk';
 
 // Кому написать перед пробным уроком (11.11.2026, макеты согласованы Димой).
@@ -98,7 +98,10 @@ function render(list, byId) {
 
     lines.push(prefix + item.base + st.text);
 
-    if (!st.done && b && !st.asked && !b.contactClaimBy) askable++;
+    // Кнопка нужна, только пока урок впереди: прошлые списки остаются без неё.
+    const ahead = slotKeyToDate(item.slot) && slotKeyToDate(item.slot).getTime() > Date.now();
+
+    if (!st.done && b && !st.asked && !b.contactClaimBy && ahead) askable++;
 
     if (!st.done && b) {
       const label = firstName(b) + ' ' + slotMsk(item.slot);
