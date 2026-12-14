@@ -386,3 +386,24 @@ h1, h2, h3, .section__title, .hero__title, .card__title {
   .platform .platform__title { white-space: nowrap; }
   .dream-team .dream-team__list .item__description { max-width: none; white-space: nowrap; }
 }
+
+/* Курсы: полный текст описания во всплывающем окне по «Подробнее» */
+#products .card__description { cursor: pointer; }
+#products .card__more {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sy-purple);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#products .card__more:hover { text-decoration: none; }
+.modal__surface:has(.product-details) { max-width: 640px; }
+.product-details__text p { margin: 0 0 12px; line-height: 1.6; color: var(--sy-ink); }
+.product-details__text { margin-bottom: 20px; }
