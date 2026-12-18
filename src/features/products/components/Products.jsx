@@ -32,7 +32,7 @@ export default function Products({
                 ))}
             </div>
 
-            <p className="text text--center mt-l">Если у вас возникнут какие-либо вопросы в процессе оплаты, пожалуйста, свяжитесь с вашим менеджером или напишите нам на <a className="link link--primary" href="mailto:info@sayyes.school">info@sayyes.school</a>.</p>
+            <p className="text text--center mt-l">Если у вас возникнут какие-либо вопросы в процессе оплаты, пожалуйста, свяжитесь с вашим менеджером или напишите нам на <a className="link link--primary" href="mailto:info@sayyestoenglish.com">info@sayyestoenglish.com</a>.</p>
         </div>
     );
 }
