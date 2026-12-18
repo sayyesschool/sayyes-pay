@@ -14,8 +14,9 @@ export default function Products({
 
     // Группа без описания в data.js не показывается: иначе метка в Stripe,
     // поставленная раньше выкладки кода, роняет весь блок курсов.
+    // hidden: true в data.js убирает карточку с главной, пакеты остаются в Stripe.
     const ids = Object.keys(groups)
-        .filter(id => data[id])
+        .filter(id => data[id] && !data[id].hidden)
         .sort((a, b) => a.localeCompare(b));
 
     return (
