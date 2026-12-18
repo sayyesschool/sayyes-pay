@@ -1,4 +1,5 @@
 import ProductCard from './ProductCard';
+import data from './data';
 
 export default function Products({
     products = [],
@@ -11,7 +12,11 @@ export default function Products({
         return acc;
     }, {});
 
-    const ids = Object.keys(groups).sort((a, b) => a.localeCompare(b));
+    // Группа без описания в data.js не показывается: иначе метка в Stripe,
+    // поставленная раньше выкладки кода, роняет весь блок курсов.
+    const ids = Object.keys(groups)
+        .filter(id => data[id])
+        .sort((a, b) => a.localeCompare(b));
 
     return (
         <div className="products">
